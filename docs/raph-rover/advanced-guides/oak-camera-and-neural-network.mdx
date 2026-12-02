@@ -52,9 +52,11 @@ requests them, which avoids computing or transferring unused data.
 />
 
 Solid arrows in the diagram show processing on the camera; dashed purple arrows
-show data transferred over USB. The NN path takes its own RGB camera output,
-resized and letterboxed for the selected model. Its results are matched with
-their input frames on the rover to produce the overlay.
+show data transferred over USB. The OAK camera runs the neural network itself,
+so the model's inference doesn't use the rover's onboard computer. The computer
+still runs the ROS wrapper and processes the results, including drawing the
+detection overlay. The NN path takes its own RGB camera output, resized and
+letterboxed for the selected model.
 
 ## Inspecting camera streams
 
@@ -198,10 +200,11 @@ not process frames.
 
 ## What's next?
 
-Try a different model from the [Luxonis Model Zoo](https://models.luxonis.com/) and compare its output, or
-package a model of your own as an NNArchive. The wrapper supports detection
-models with YOLO or SSD heads, classification models, and segmentation models;
-check that a custom model uses a supported parser before trying to run it.
+Try a different model from the [Luxonis Model Zoo](https://models.luxonis.com/)
+and compare its output, or package a model of your own as an NNArchive. The
+wrapper supports detection models with YOLO or SSD heads, classification models,
+and segmentation models; check that a custom model uses a supported parser
+before trying to run it.
 
 You can also tune `nn.fps` to trade inference rate for device resources, or
 adjust `nn.confidence_threshold` to filter detection results. Once you are
