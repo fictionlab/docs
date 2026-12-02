@@ -2,13 +2,6 @@
 title: Using the OAK Camera and Neural Networks on Raph Rover
 sidebar_label: OAK Camera and Neural Network
 sidebar_position: 7
-keywords:
-  - Raph Rover
-  - OAK-D Pro W
-  - DepthAI
-  - object detection
-  - neural network
-  - ROS 2 camera
 description: >-
   Learn how to inspect OAK camera streams on Raph Rover and enable neural
   network inference with detection, classification, or segmentation models.
@@ -19,8 +12,10 @@ import LinkButton from '@site/src/components/LinkButton';
 
 This guide covers the OAK-D Pro W camera wrapper used on Raph Rover and how to
 run a neural network on the camera. The `raph_oak` ROS 2 node is built on
-[DepthAI v3](https://docs.luxonis.com/software-v3/depthai). It publishes camera streams on demand and can optionally run a
-[Luxonis Model Zoo](https://models.luxonis.com/) model or a local NNArchive on the camera.
+[DepthAI v3](https://docs.luxonis.com/software-v3/depthai). It publishes camera
+streams on demand and can optionally run a
+[Luxonis Model Zoo](https://models.luxonis.com/) model or a local NNArchive on
+the camera.
 
 ## Prerequisites
 
@@ -200,6 +195,18 @@ not process frames.
 - **The pipeline fails to start:** Check the ROS logs for model loading or
   device-resource errors. Try a supported model and adjust `nn.num_shaves` if
   the model does not fit alongside the rest of the pipeline.
+
+## What's next?
+
+Try a different model from the [Luxonis Model Zoo](https://models.luxonis.com/) and compare its output, or
+package a model of your own as an NNArchive. The wrapper supports detection
+models with YOLO or SSD heads, classification models, and segmentation models;
+check that a custom model uses a supported parser before trying to run it.
+
+You can also tune `nn.fps` to trade inference rate for device resources, or
+adjust `nn.confidence_threshold` to filter detection results. Once you are
+comfortable inspecting the published results, use them as input to a ROS 2 node
+for an application or robot behavior of your own.
 
 For ROS 2 topic and launch-file basics, see
 [ROS Development](./ros-development.mdx). The complete camera API is available
