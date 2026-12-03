@@ -45,7 +45,7 @@ Image streams and neural-network inference are activated when a ROS 2 subscriber
 requests them, which avoids computing or transferring unused data.
 
 <ImageZoom
-  src="/img/robots/raph/advanced-guides/oak/pipeline.svg"
+  src="/img/robots/raph/advanced-guides/oak/pipeline.webp"
   alt="raph_oak DepthAI pipeline, showing camera, stereo, neural-network, and host data paths"
   width="1200"
   height="771"
@@ -104,10 +104,17 @@ The resulting image and camera info are published on
 
 Neural-network pipeline settings are read-only after startup. Enable the network
 and choose its model in a parameter override file, then restart ROS 2. For
-example, create `/etc/ros/oak-overrides.yaml`:
+example, open `/etc/ros/parameter_overrides.yaml` usign a text editor, for
+instance:
+
+```bash
+sudo nano /etc/ros/parameter_overrides.yaml
+```
+
+and add the following content at the end of the file:
 
 ```yaml
-/**/oak:
+oak:
   ros__parameters:
     nn:
       enabled: true
@@ -120,13 +127,6 @@ example, create `/etc/ros/oak-overrides.yaml`:
 The settings above enable a detection model at 5 frames per second. You can
 replace `model` with another supported Model Zoo slug or the path to a local
 NNArchive. Configure these values before starting the wrapper.
-
-To apply the override on Raph Rover, edit `/etc/ros/robot.launch` and pass the
-file to its existing `raph_bringup.launch.xml` include:
-
-```xml
-<arg name="param_overrides_yaml_file" value="/etc/ros/oak-overrides.yaml"/>
-```
 
 The bringup launch file loads this override after the default parameters. For
 more on editing the rover launch configuration, see
@@ -179,14 +179,32 @@ The wrapper publishes one of the following result types:
 
 The exact result topic depends on the loaded model. The output also includes
 `/oak/nn/passthrough`, the letterboxed RGB frame that was sent to the model, and
-`/oak/nn/overlay`, an image with the model's results drawn on that frame. Use
-`rqt_image_view` to view the overlay. For segmentation models, the class labels
-are published on `/oak/nn/segmentation/label_info` when the model provides class
-names.
+`/oak/nn/overlay`, an image with the model's results drawn on that frame. For
+segmentation models, the class labels are published on
+`/oak/nn/segmentation/label_info` when the model provides class names.
+
+To display the overlay, use `rqt_image_view` on your computer by running:
+
+```bash
+ros2 run rqt_image_view rqt_image_view /oak/nn/overlay
+```
+
+You should see the overlay image with the model's results drawn on it:
+
+<ImageZoom
+  src="/img/robots/raph/advanced-guides/oak/rqt_nn_overlay.webp"
+  alt="RQT image view displaying the OAK neural-network detection overlay"
+  width="1173"
+  height="985"
+/>
+
+:::info
 
 Inference is demand-driven: subscribe to a result, passthrough, or overlay topic
 to open the NN input gate. If no subscriber requests NN data, the network does
 not process frames.
+
+:::
 
 ## Troubleshooting
 
@@ -217,4 +235,4 @@ for an application or robot behavior of your own.
 
 For ROS 2 topic and launch-file basics, see
 [ROS Development](./ros-development.mdx). The complete camera API is available
-in the [raph_oak package documentation](../documentation/ros-api).
+in the [raph_oak package README](https://github.com/RaphRover/raph_robot/tree/main/raph_oak).
