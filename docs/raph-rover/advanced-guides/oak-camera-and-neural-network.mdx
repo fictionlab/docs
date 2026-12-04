@@ -100,22 +100,72 @@ ros2 service call /oak/capture_still std_srvs/srv/Trigger {}
 The resulting image and camera info are published on
 `/oak/rgb_still/image_still` and `/oak/rgb_still/camera_info`.
 
+## Configuring camera and depth
+
+To save depth settings on the rover, edit `/etc/ros/parameter_overrides.yaml`
+and find the **Oak camera options** example. Uncomment the `oak`,
+`ros__parameters`, and `depth` lines, plus only the individual settings you want
+to override. The example below shows the uncommented form when setting a depth
+range, confidence threshold, and neural-network options. Adjust `min_distance`
+and `max_distance` to the useful range for your application; the sample values
+limit it to 0.2–5 meters. Leave any settings you do not want to change commented
+out in the file.
+
+The `confidence_threshold` controls which depth pixels are kept: pixels with a
+confidence value below the threshold are included, and lower confidence values
+indicate more reliable depth. Lower the threshold to filter out less certain
+pixels, at the cost of more gaps in the depth image. Raise it to retain more
+pixels, accepting less certain measurements.
+
+Depth settings can also be changed while the node is running. Changes made to
+the override file are persistent and take effect after restarting the ROS nodes:
+
+```bash
+ros-nodes-restart
+```
+
+Depth and point-cloud processing run on demand. To check the depth image,
+subscribe to `/oak/stereo/image_raw`; for a point cloud, subscribe to
+`/oak/points`.
+
+The point cloud can be visualized in RViz:
+
+<ImageZoom
+  src="/img/robots/raph/advanced-guides/oak/rviz_pointcloud.webp"
+  alt="Example OAK point cloud visualization in RViz"
+  width="1112"
+  height="685"
+/>
+
+See the [OAK parameters in the ROS API](../documentation/ros-api.mdx#oak) for
+parameter types, defaults, and detailed descriptions.
+
 ## Enabling neural-network inference
 
 Neural-network pipeline settings are read-only after startup. Enable the network
-and choose its model in a parameter override file, then restart ROS 2. For
-example, open `/etc/ros/parameter_overrides.yaml` usign a text editor, for
-instance:
+and choose its model in the parameter override file. Open
+`/etc/ros/parameter_overrides.yaml` using a text editor, for instance:
 
 ```bash
 sudo nano /etc/ros/parameter_overrides.yaml
 ```
 
-and add the following content at the end of the file:
+Find the **Oak camera options** example and uncomment the `oak`,
+`ros__parameters`, and `nn` lines, along with the individual settings you want
+to use. Set `enabled` to `true` and choose a supported model. If you have
+already uncommented the `oak` block for depth settings, uncomment the `nn`
+subsection in the same block rather than creating another `oak` block.
+
+For example, the uncommented block might look like this when enabling both
+depth-range overrides and a neural network:
 
 ```yaml
 oak:
   ros__parameters:
+    depth:
+      min_distance: 0.2
+      max_distance: 5.0
+      confidence_threshold: 110
     nn:
       enabled: true
       model: 'luxonis/yolov6-nano:r2-coco-512x384'
@@ -124,9 +174,9 @@ oak:
       num_shaves: 3
 ```
 
-The settings above enable a detection model at 5 frames per second. You can
-replace `model` with another supported Model Zoo slug or the path to a local
-NNArchive. Configure these values before starting the wrapper.
+This enables the default detection model at 5 frames per second. You can replace
+`model` with another supported Model Zoo slug or the path to a local NNArchive.
+Configure these values before starting the wrapper.
 
 The bringup launch file loads this override after the default parameters. For
 more on editing the rover launch configuration, see
@@ -137,15 +187,11 @@ Restart the ROS nodes:
 ros-nodes-restart
 ```
 
-{/* TODO: Add example overlay image */}
-
 The model type is detected from the NNArchive configuration. The wrapper
 supports detection models with YOLO or SSD heads, classification models, and
 segmentation models, including FastSAM. Detection models with instance masks are
 also supported. Models with unsupported parsers, multiple kinds of heads, or no
 heads are not supported.
-
-{/* TODO: Add example classification and segmentation images */}
 
 :::tip
 
