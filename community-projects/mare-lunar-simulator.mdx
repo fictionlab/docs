@@ -1,0 +1,102 @@
+---
+title: 'MARE: Lunar Rover Simulator with a Raph Rover Digital Twin'
+description:
+  Open-source lunar rover simulator in Unreal Engine 5.7 and ROS 2, with a
+  digital twin of the Raph Rover, lunar lighting and pixel-exact ground truth.
+authors:
+  - name: Raúl Castilla Arquillo
+    title: Planetary Robotics Co-Lead, SpaceR
+    url: https://raulcastar.me
+    image_url: /img/community-projects/spacer/raul-castilla-arquillo.webp
+    socials:
+      github: raulcastar
+      linkedin: raulcastilla
+tags: [raph-rover]
+image: /img/community-projects/mare-lunar-simulator/cover.webp
+company:
+  name: SpaceR, University of Luxembourg
+  url: https://www.uni.lu/snt-en/research-groups/spacer/
+  logo_url: /img/community-projects/spacer/spacer-logo.webp
+---
+
+import LiteYouTubeEmbed from 'react-lite-youtube-embed';
+
+MARE is our open-source lunar rover simulator in Unreal Engine 5.7, and it
+includes a digital twin of the Raph Rover with the sensor payload we use at
+SpaceR. A ROS 2 GNC stack drives the rover autonomously across lunar terrain
+under a low sun, while its stereo, LiDAR and event cameras stream data with
+pixel-exact ground truth.
+
+{/* truncate */}
+
+<ImageZoom
+  loading="eager"
+  src="/img/community-projects/mare-lunar-simulator/cover.webp"
+  alt="The Raph Rover's digital twin on lunar terrain in MARE"
+  width="1200"
+  height="675"
+/>
+
+## Project overview
+
+Near the lunar poles, the sun stays low, and long, hard shadows are the main
+problem for rover cameras. MARE (Modular Autonomy and Rendering Environment)
+recreates these conditions so that navigation and perception can be developed
+and tested in simulation before running on the real robot. The Raph Rover in
+MARE is the digital twin of the rover we run at SpaceR: it carries the same
+payload and cameras, and the same ROS 2 tools drive both.
+
+<div className="video-container">
+  <LiteYouTubeEmbed
+    id="EI4HgbMFbBE"
+    params="autoplay=0&autohide=1&showinfo=0&rel=0"
+    poster="hqdefault"
+    title="MARE: lunar rover simulator"
+    webp
+  />
+</div>
+
+## Key features
+
+- **Lunar terrain and light:** craters, rocks and drivable corridors generated
+  procedurally or from real elevation data, under a low sun with hard shadows
+  and the rover's headlights.
+- **Sensors:** stereo navigation cameras, LiDAR, event and single-photon (SPAD)
+  cameras, all stamped with the simulation clock.
+- **Ground truth:** pixel-exact object and shadow masks, including the rover's
+  own shadow and its wheel tracks, plus depth for every frame.
+- **Autonomy:** a ROS 2 GNC stack in Docker with stereo mapping, path planning
+  and rover control, watched from a web mission control.
+- **Runs on Windows and Linux**, with the whole suite in Docker on Linux, and
+  optional MuJoCo physics for the Raph Rover.
+
+<ImageZoom
+  src="/img/community-projects/mare-lunar-simulator/sensors.webp"
+  alt="Stereo images, stereo depth, event camera, SPAD camera and LiDAR point cloud from the Raph Rover in MARE"
+  width="960"
+  height="484"
+/>
+
+<ImageZoom
+  src="/img/community-projects/mare-lunar-simulator/ground-truth.webp"
+  alt="Front and rear cameras with their ground-truth object and shadow masks"
+  width="745"
+  height="403"
+/>
+
+<ImageZoom
+  src="/img/community-projects/mare-lunar-simulator/mission-control.webp"
+  alt="The MARE web mission control during an autonomous drive"
+  width="1200"
+  height="675"
+/>
+
+## Resources
+
+- [MARE on GitHub](https://github.com/raulcastar/MARE-Lunar-Simulator)
+- [ROS 2 GNC stack](https://github.com/raulcastar/GNC-Moon-Simulator)
+- [Project page](https://raulcastar.me/mare/)
+- [Paper on arXiv](https://arxiv.org/abs/2610.28465)
+- [Video overview](https://youtu.be/EI4HgbMFbBE)
+- [MARE Lunar Rover Dataset](https://huggingface.co/datasets/raulcastar/mare-lunar-rover-dataset)
+- [ROS 2 stack of SpaceR's real Raph Rover](https://github.com/snt-spacer/SpaceR-Raph-Rover-ROS2)
