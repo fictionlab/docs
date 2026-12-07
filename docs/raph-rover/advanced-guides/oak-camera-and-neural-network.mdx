@@ -262,9 +262,17 @@ not process frames.
 - **The NN topics appear but do not publish:** Start a subscriber, such as
   `ros2 topic echo` or `rqt_image_view`. The wrapper does not run inference when
   the NN outputs are unused.
-- **The pipeline fails to start:** Check the ROS logs for model loading or
-  device-resource errors. Try a supported model and adjust `nn.num_shaves` if
-  the model does not fit alongside the rest of the pipeline.
+- **The pipeline fails to start:** Check the ROS node logs for model-loading or
+  device-resource errors. To follow the logs live while reproducing the issue,
+  run:
+
+  ```bash
+  ros-nodes-logs -f
+  ```
+
+  To show only lines mentioning the OAK node, use `ros-nodes-logs | grep oak`.
+  Try a different supported model with lower resource requirements, or adjust
+  `nn.num_shaves` if the model does not fit alongside the rest of the pipeline.
 
 ## What's next?
 
