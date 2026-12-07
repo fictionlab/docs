@@ -1,20 +1,18 @@
 ---
-title: x86 Computer Integration with Leo Rover
-sidebar_label: x86 Computer
+title: Additional x86 Computer Integration with Leo Rover
+sidebar_label: Additional computer
 description: >-
-  Hardware and software guide for NVIDIA Jetson Orin Nano integration on Leo
-  Rover. Covers DC power wiring, mechanical mounting, JetPack, and ROS 2 nodes.
-image: /img/robots/leo/integrations/jetson-orin-nano/Jetson_Orin_Nano_integration_leo_action_shot.webp
+  Guide to connecting an additional computer to Leo Rover's Raspberry Pi and
+  preparing ROS 2 communication between the two computers.
+image: /img/robots/leo/leo-rover-1.9-shop.webp
 ---
 
-import ThemedImageZoom from '@site/src/components/ThemedImageZoom';
-import useBaseUrl from '@docusaurus/useBaseUrl';
-import Product from '@site/src/products/nvidia-jetson-orin-nano.mdx';
+{/* TODO: Replace images with integration kit images */}
 
 <ImageZoom
   loading="eager"
-  src="/img/robots/leo/integrations/jetson-orin-nano/Jetson_Orin_Nano_integration_leo_action_shot.webp"
-  alt="Leo Rover with mounted Jetson Orin Nano Integration"
+  src="/img/robots/leo/leo-rover-1.9-shop.webp"
+  alt="Leo Rover"
   width="4000"
   height="3000"
   figStyle={{
@@ -22,20 +20,19 @@ import Product from '@site/src/products/nvidia-jetson-orin-nano.mdx';
   }}
 />
 
-# x86 Computer Integration
+# Additional Computer Integration
 
-This tutorial will guide you through the process of connecting a Jetson Orin
-Nano to your Leo Rover. The Jetson Orin Nano is a powerful edge AI computing
-module that significantly extends the processing capabilities of your Leo Rover.
-By following this tutorial, you will learn how to integrate this component with
-your rover system, enabling advanced computing, machine learning, and autonomous
-capabilities.
+This tutorial will guide you through connecting an additional computer to Leo
+Rover's Raspberry Pi over Ethernet. The goal is to configure both computers to
+communicate over ROS 2, so you can run ROS 2 nodes on the additional computer
+and use the rover's ROS interfaces.
 
 ## What to expect?
 
-After completing this tutorial, you will have ROS 2 installed, be able to run
-custom ROS 2 nodes directly on your Jetson Orin Nano, and have it communicating
-with the Leo Rover's main system over ROS interfaces.
+After completing this tutorial, the additional computer and the rover's
+Raspberry Pi will be connected to the same network and able to communicate over
+ROS 2. You will be able to run ROS 2 nodes on the additional computer and access
+the rover's ROS interfaces.
 
 ## Prerequisites
 
@@ -60,62 +57,58 @@ complete the integration.
   description="Guide on how to connect your Leo Rover to a Wi-Fi network, enabling internet access"
 />
 
-### Referenced products
+You will also need an additional computer with an Ethernet port, or a compatible
+Ethernet adapter.
 
-<Product />
+## Installing Ubuntu on the additional computer
 
-:::info
+This guide uses Ubuntu **24.04 LTS Desktop**, which is compatible with the ROS 2
+Jazzy installation steps below.
 
-Three Allen keys (sizes: **2.5, 3, and 4 mm**) are required for the mechanical
-installation. Please note that these tools are **not included** in the kit.
+:::warning
 
-:::
-
-## Setting up the Jetson Orin Nano
-
-:::info
-
-It is recommended to set up the Jetson before mounting it on the rover. That
-way, you can use the Jetson with a regular monitor, keyboard and mouse, which
-makes the setup process easier.
+Installing an operating system can erase data on the computer. Back up any
+important files before continuing, and check the disk selection carefully.
 
 :::
 
-In order to set up the Jetson Orin Nano, you will need to flash the official
-NVIDIA image on it and update the firmware. Follow the steps below to complete
-the setup:
+1. Download the Ubuntu 24.04 LTS Desktop image from the
+   [Ubuntu 24.04 release page](https://releases.ubuntu.com/24.04/).
+2. Create a bootable USB drive using the
+   [Ubuntu installation guide](https://ubuntu.com/tutorials/install-ubuntu-desktop#1-overview).
+   Creating the installer erases the USB drive.
+3. Connect a monitor and keyboard to the additional computer, insert the USB
+   drive, and start it from the drive. The key for opening the boot menu varies
+   by computer; check its documentation if needed.
+4. Choose **Install Ubuntu** and follow the on-screen steps. Connect to the
+   internet during installation if prompted.
+5. Choose the disk layout that suits your setup. If you choose to erase a disk,
+   all data on that disk will be deleted.
+6. Complete the installation, restart the computer, and remove the USB drive
+   when prompted.
 
-1. Go through the official
-   [Jetson Orin Nano setup guide](https://developer.nvidia.com/embedded/learn/get-started-jetson-orin-nano-devkit#intro).
-2. During flashing, install JetPack **7.2** with L4T firmware at least **39.2**.
-3. Ensure the Jetson has internet access (either via Ethernet or Wi-Fi) before
-   proceeding.
-4. Finish the initial setup and create a user account when prompted.
-5. Ensure that your Jetson is running in `MAXN SUPER` mode for optimal
-   performance.
+Ubuntu updates and ROS 2 installation require internet access, but not Wi-Fi
+specifically. If the additional computer has no Wi-Fi, connect it to an
+internet-connected network over Ethernet. If internet access is not available
+during setup, postpone the package updates and ROS 2 installation until the
+Ethernet link is configured. If you plan to use the rover's internet connection,
+make sure the rover is
+[connected to a network](/leo-rover/guides/connect-to-network).
 
-:::tip
-
-You can find all the JetPack images in the
-[JetPack Archive](https://developer.nvidia.com/embedded/jetpack-archive).
-
-:::
-
-After the initial setup is complete, install the latest packages directly on the
-Jetson (either with an attached display or over SSH):
+After Ubuntu starts and internet access is available, install package updates:
 
 ```bash
 sudo apt update && sudo apt upgrade
 ```
 
-The next step is to install ROS 2 by following the instructions in the
-[ROS 2 documentation](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html).
+Next, install ROS 2 by following the
+[ROS 2 Jazzy instructions for Ubuntu](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html).
 
 :::tip
 
-If you don't plan to use ROS GUI tools (like RViz or rqt) on the Jetson, you can
-install the `ros-jazzy-ros-base` package instead of the full `ros-jazzy-desktop`
-one. This saves Jetson storage space.
+If you don't plan to use ROS GUI tools (like RViz or rqt) on the additional
+computer, you can install the `ros-jazzy-ros-base` package instead of the full
+`ros-jazzy-desktop` one.
 
 :::
 
@@ -130,183 +123,94 @@ echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc
 
 :::
 
-Now you can turn off Wi-Fi on the Jetson, since later on it will be connected to
-the rover's network via Ethernet. You can do this either with the OS GUI or with
-the following command:
+If the additional computer has a Wi-Fi radio, disable Wi-Fi before connecting it
+to the rover over Ethernet. Keeping Wi-Fi and Ethernet active at the same time
+can cause network routing conflicts. You can turn off Wi-Fi in the operating
+system's network settings or run:
 
 ```bash
 nmcli radio wifi off
 ```
 
-Keeping both connections active could cause network routing conflicts. Once the
-Jetson is connected to the rover, it will access the internet through the rover,
-so make sure the rover is
-[connected to a network](/leo-rover/guides/connect-to-network) whenever the
-Jetson needs internet access.
-
-At this point you can proceed with the hardware integration and mounting the
-Jetson on the rover.
+With Ubuntu and ROS 2 installed, continue with the hardware integration and
+connect the additional computer to the rover's Raspberry Pi over Ethernet.
 
 ## Hardware integration
 
-The Jetson Orin Nano Integration kit includes all necessary mounts, screws, and
-cables required to install the **NVIDIA Jetson Orin Nano** on your Leo Rover.
-The kit has been designed to ensure a straightforward and robust assembly
-process.
-
 ### Mounting
 
-To assemble the kit, first insert the Jetson Orin Nano into the base mounts,
-then secure the Jetson with the 3D-printed bracket using M3 x 8 bolts as shown
-below.
+[If the integration kit includes a mounting adapter, start with:]
 
-<ThemedImageZoom
-  alt="Securing the Jetson Orin Nano into the base mounts with a 3D-printed bracket"
-  sources={{
-    light: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step1_black.webp',
-    ),
-    dark: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step1_white.webp',
-    ),
-  }}
-  width="1480"
-  height="2200"
-  figStyle={{
-    width: 600,
-  }}
-/>
+If you bought the integration from us, you can use the mounting adapter included
+in the package. It is designed to mount the [sensor/component] on [location] of
+the rover.
 
-Place the Ethernet adapter in its mount and secure it with the 3D-printed holder
-and M3 x 8 bolts.
+Required components:
 
-<ThemedImageZoom
-  alt="Placing and securing the Ethernet adapter into its mount"
-  sources={{
-    light: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step3_black.webp',
-    ),
-    dark: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step3_white.webp',
-    ),
-  }}
-  width="1480"
-  height="2200"
-  figStyle={{
-    width: 600,
-  }}
-/>
+- [Component 1]
+- [Component 2 - adapter]
+- [Screw type A] x[n]
+- [Screw type B] x[n]
 
-The assembled kit can be mounted on the Leo Rover using M5 x 10 bolts:
+To mount the sensor:
 
-<ThemedImageZoom
-  alt="Mounting the fully assembled Jetson Orin Nano Integration kit onto the Leo Rover"
-  sources={{
-    light: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step5_black.webp',
-    ),
-    dark: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step5_white.webp',
-    ),
-  }}
-  width="1480"
-  height="2200"
-  figStyle={{
-    width: 600,
-  }}
-/>
+1. [First mounting step.]
+2. [Second mounting step.]
+3. [Third mounting step - fasten to rover.]
 
-### Wiring
+:::tip
 
-Proper cable management is essential to ensure reliable operation and prevent
-hardware damage. Follow these steps to connect the kit's electronics to the Leo
-Rover:
-
-1. Connect the USB-C cable from the USB-Ethernet adapter to the rover's external
-   interface. Route the cable neatly, ensuring it is properly folded and safely
-   clear of the Jetson's cooling fan.
-2. Replace the standard MEB-battery power cable with the included modified
-   version featuring a barrel jack connector. Plug the barrel jack directly into
-   the Jetson Orin Nano's power port.
-
-<ThemedImageZoom
-  alt="Routing the USB-C data cable and connecting the barrel jack power supply"
-  sources={{
-    light: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step6_black.webp',
-    ),
-    dark: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step6_white.webp',
-    ),
-  }}
-  width="1480"
-  height="2200"
-  figStyle={{
-    width: 600,
-  }}
-/>
-
-3. Link the Ethernet adapter to the Jetson Orin Nano using the provided Ethernet
-   patch cable.
-
-<ThemedImageZoom
-  alt="Connecting the Ethernet adapter to the Jetson Orin Nano with the Ethernet patch cable"
-  sources={{
-    light: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step7_black.webp',
-    ),
-    dark: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step7_white.webp',
-    ),
-  }}
-  width="1480"
-  height="2200"
-  figStyle={{
-    width: 600,
-  }}
-/>
-
-Once all connections are secured and verified, enclose the assembly by
-installing the protective cover using M4 x 12 bolts.
-
-:::warning
-
-Take extra care during this step. Carefully inspect the perimeter of the cover
-to ensure that no cables are pinched, crimped, or squeezed between the
-mechanical components.
+If you don't have the integration kit, you can also 3D print the adapter plate
+yourself. Get the files from the
+[addon adapters](../addon-adapters#[adapter-anchor]) page.
 
 :::
 
-<ThemedImageZoom
-  alt="Installing the protective cover over the assembled Jetson Orin Nano Integration kit"
-  sources={{
-    light: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step8_black.webp',
-    ),
-    dark: useBaseUrl(
-      '/img/robots/leo/integrations/jetson-orin-nano/jetson_step8_white.webp',
-    ),
-  }}
-  width="1480"
-  height="2200"
-  figStyle={{
-    width: 600,
-  }}
-/>
+:::note
 
-Now the rover is ready for software integration.
+The URDF model provided in this guide assumes the sensor is mounted using our
+adapter plate in the default position. If you mount the sensor in a different
+position, you will need to adjust the origin values in the URDF file accordingly
+so that the sensor is correctly positioned in the robot model.
+
+:::
+
+:::info
+
+[Any important notes about positioning, field of view, or clearance.]
+
+:::
+
+### Wiring
+
+[Describe the connection chain with numbered steps. Example:]
+
+1. [First connection step - e.g. connect cable to sensor.]
+2. [Second connection step - e.g. connect to adapter.]
+3. [Third connection step - e.g. connect to rover's port.]
+
+[Picture of the wiring.]
+
+[Notes about cable management, power, and optional addons. Example:]
+
+This connection provides both power and data transfer to the sensor, so no
+external power source is necessary. However, if you want a cleaner and more
+reliable connection, we recommend using the Powerbox addon:
+
+{/* <Powerbox /> */}
 
 ## Software integration
 
-### Sharing Leo Rover network with the Jetson
+### Connecting the additional computer to the Leo Rover network
 
-Since the Jetson's Ethernet port is connected to the rover via a USB-to-Ethernet
-adapter, a new Ethernet interface is created and it needs to be configured to
-bridge the rover's network to the connected device.
+Connect the additional computer to the rover using an Ethernet cable. If the
+computer does not have an Ethernet port, use a compatible USB-to-Ethernet
+adapter. On the Raspberry Pi, the rover's USB-to-Ethernet adapter creates a new
+interface that must be added to the network bridge.
 
-To do that, log in to the Raspberry Pi via SSH (either from the Jetson or from
-your local machine) and open the Netplan configuration file that manages the
-Ethernet bridge:
+To do that, log in to the Raspberry Pi via SSH (from the additional computer or
+another computer on the rover's network) and open the Netplan configuration file
+that manages the Ethernet bridge:
 
 ```bash
 sudo nano /etc/netplan/10-eth-bridge.yaml
@@ -347,13 +251,13 @@ reconnect after the reboot.
 
 :::
 
-Now your Jetson should receive an IP address in the `10.0.0.x` range and be
-accessible from the rover network.
+Now the additional computer should receive an IP address in the `10.0.0.x` range
+and be accessible from the rover network.
 
 :::tip
 
-In order to find the Jetson's IP address, you can use `nmap` from your local
-machine connected to the Leo Rover network:
+In order to find the additional computer's IP address, you can use `nmap` from
+your local machine connected to the Leo Rover network:
 
 ```bash
 sudo apt install -y nmap
@@ -362,15 +266,16 @@ nmap -sn 10.0.0.1/24
 
 :::
 
-Now you can connect to the Jetson Orin Nano via SSH, using the username you
+Now you can connect to the additional computer via SSH, using the username you
 created during the setup and the IP address you found above:
 
 ```bash
-ssh <username>@<jetson_ip_address>
+ssh <username>@<additional_computer_ip_address>
 ```
 
-To verify that the Jetson can communicate with the rover, list the available ROS
-topics. You should see the rover's topics, such as `/firmware/battery`:
+To verify that the additional computer can communicate with the rover, list the
+available ROS topics. You should see the rover's topics, such as
+`/firmware/battery`:
 
 ```bash
 ros2 topic list
@@ -385,29 +290,16 @@ ros2 topic echo /firmware/battery
 
 :::tip
 
-If the rover's topics are not visible, make sure that both the Jetson and the
-rover use the same `ROS_DOMAIN_ID`. You can find more information in the
-[ROS Development](/leo-rover/advanced-guides/ros-development) guide.
+If the rover's topics are not visible, make sure that both the additional
+computer and the rover use the same `ROS_DOMAIN_ID`. You can find more
+information in the [ROS Development](/leo-rover/advanced-guides/ros-development)
+guide.
 
 :::
 
 ## What's next?
 
-With the Jetson Orin Nano connected to the rover's network, you can move
+With the additional computer connected to the rover's network, you can move
 computationally heavy tasks off the Raspberry Pi. To learn more about creating
 your own ROS 2 nodes and packages, check out our
 [ROS Development](/leo-rover/advanced-guides/ros-development) guide.
-
-The Jetson is well suited for real-time computer vision tasks, such as object
-detection, tracking and segmentation, and for
-[autonomous navigation](/leo-rover/advanced-guides/autonomous-navigation). For
-GPU-accelerated ROS 2 packages and AI models, see
-[NVIDIA Isaac ROS](https://nvidia-isaac-ros.github.io/) and the
-[Jetson AI Lab](https://www.jetson-ai-lab.com/).
-
-The Jetson works best when paired with a camera or a depth sensor. If you need a
-complete solution, check out our [Vision Pack](/integrations/packs/vision-pack),
-which combines a Jetson Orin Nano with a ZED2i stereo camera. You can also
-browse our [cameras](/integrations/cameras) and [lidars](/integrations/lidars)
-integrations, or the whole [Integrations page](/integrations), for other
-components that might complete your setup.
