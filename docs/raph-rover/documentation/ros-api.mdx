@@ -85,7 +85,9 @@ image: /img/robots/raph/raph-rover.webp
 
 - `controller/drivetrain_state` ([raph_interfaces/msg/DrivetrainState])
 
-  Current drivetrain state, including steering mode and calibration status.
+  Current steering mode and operating state (`DISABLED`, `ENABLED`,
+  `CALIBRATING_SERVOS` or `CHANGING_STEERING_MODE`), and whether the servos are
+  calibrated.
 
 - `controller/led_strip_state` ([raph_interfaces/msg/LedStripState])
 
@@ -281,7 +283,8 @@ image: /img/robots/raph/raph-rover.webp
 - `controller/apply_tf_frame_prefix` ([raph_interfaces/srv/ApplyTfFramePrefix])
 
   Apply a prefix to the frame IDs used in the IMU, odometry and TF messages
-  published by the controller (maximum 50 characters).
+  published by the controller (maximum 50 characters). Supported by controller
+  firmware 1.1.0 and newer.
 
 - `controller/soft_reboot` ([std_srvs/srv/Trigger])
 
@@ -315,9 +318,15 @@ image: /img/robots/raph/raph-rover.webp
 
   Set the current steering mode.
 
+- `controller_bridge/get_fw_update_available` ([std_srvs/srv/Trigger])
+
+  Check whether a firmware update is available. The response's `success` field
+  is `true` when an update is available.
+
 - `raph_system/get_os_version` ([raph_interfaces/srv/GetOsVersion])
 
-  Get the version of the [RaphOS] running on the robot.
+  Get the [RaphOS] version string, optional variant and parsed major, minor and
+  patch numbers.
 
 - `raph_system/shutdown` ([std_srvs/srv/Trigger])
 
@@ -528,6 +537,18 @@ image: /img/robots/raph/raph-rover.webp
   Values on the diagonal of the linear acceleration covariance matrix in the
   published IMU data.
 
+### controller_bridge
+
+- `target_node_name` (type: `string`, read-only, default: `"controller"`)
+
+  Name of the controller node to which the bridge applies parameter overrides
+  and the TF frame prefix.
+
+- `tf_frame_prefix` (type: `string`, read-only, default: `""`)
+
+  Prefix to apply to the controller's TF frame IDs. The bringup launch file sets
+  this from its `tf_frame_prefix` argument.
+
 ### oak
 
 - `tf_frame_prefix` (type: `string`, read-only, default: `""`)
@@ -661,7 +682,7 @@ image: /img/robots/raph/raph-rover.webp
   JPEG quality for RGB compressed images (0-100, higher is better quality and
   bigger size).
 
-### rplidar
+### rplidar/rplidar_driver
 
 The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`.
 
@@ -692,8 +713,6 @@ The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`.
 - `publish_tf` (type: `bool`, default: `false`)
 
   Whether the driver publishes a transform for the LIDAR frame.
-
-{/* TODO: Other nodes parameters */}
 
 [ackermann_msgs/msg/AckermannDrive]:
   https://github.com/ros-drivers/ackermann_msgs/blob/ros2/msg/AckermannDrive.msg
@@ -739,6 +758,8 @@ The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`.
   https://docs.ros.org/en/jazzy/p/raph_interfaces/msg/DrivetrainState.html
 [raph_interfaces/msg/ImuDiagnostics]:
   https://docs.ros.org/en/jazzy/p/raph_interfaces/msg/ImuDiagnostics.html
+[raph_interfaces/msg/KeyValue]:
+  https://docs.ros.org/en/jazzy/p/raph_interfaces/msg/KeyValue.html
 [raph_interfaces/msg/Led]:
   https://docs.ros.org/en/jazzy/p/raph_interfaces/msg/Led.html
 [raph_interfaces/msg/LedColor]:
