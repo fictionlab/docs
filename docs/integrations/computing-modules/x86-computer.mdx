@@ -34,6 +34,25 @@ Raspberry Pi will be connected to the same network and able to communicate over
 ROS 2. You will be able to run ROS 2 nodes on the additional computer and access
 the rover's ROS interfaces.
 
+## Selecting, mounting, and powering the additional computer
+
+This guide uses the **UPBoard 7000** with an Intel N100 processor as its
+reference computer. See the[UPBoard 7000 specifications](https://up-board.org/up-7000/).
+
+Other x86-64 computers can be used if they can run Ubuntu 24.04 and have an
+Ethernet port or a compatible adapter. Mounting and power requirements depend on
+the computer you choose. Securely mount it to the rover, provide adequate
+cooling, and keep its weight within the rover's
+[payload limits](/leo-rover/documentation/specification).
+
+You can power the additional computer from a separate battery or from the Leo
+Rover batteries using a suitable power converter or the
+[Powerbox](/leo-rover/addons/powerbox). Check that the supply's voltage and
+current ratings match the computer's requirements, including its peak power
+draw. Do not connect a computer directly to the rover battery unless it supports
+the battery's full voltage range. Powering the computer from the rover also
+reduces available battery runtime.
+
 ## Prerequisites
 
 Below is the list of all necessary tutorials and hardware components required to
