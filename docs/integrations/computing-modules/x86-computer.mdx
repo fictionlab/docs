@@ -37,7 +37,8 @@ the rover's ROS interfaces.
 ## Selecting, mounting, and powering the additional computer
 
 This guide uses the **UPBoard 7000** with an Intel N100 processor as its
-reference computer. See the[UPBoard 7000 specifications](https://up-board.org/up-7000/).
+reference computer. See
+the[UPBoard 7000 specifications](https://up-board.org/up-7000/).
 
 Other x86-64 computers can be used if they can run Ubuntu 24.04 and have an
 Ethernet port or a compatible adapter. Mounting and power requirements depend on
@@ -118,6 +119,14 @@ After Ubuntu starts and internet access is available, install package updates:
 
 ```bash
 sudo apt update && sudo apt upgrade
+```
+
+To connect to the additional computer remotely over SSH, install and enable the
+SSH server on the additional computer:
+
+```bash
+sudo apt install -y openssh-server
+sudo systemctl enable --now ssh
 ```
 
 Next, install ROS 2 by following the
