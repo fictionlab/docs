@@ -54,6 +54,10 @@
   background: limegreen;
 }
 
+#batteryLevel {
+  background: linear-gradient(90deg, red, #ffea00, limegreen);
+}
+
 #red {
   background: red;
 }
