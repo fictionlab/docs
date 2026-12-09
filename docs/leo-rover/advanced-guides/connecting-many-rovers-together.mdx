@@ -1,0 +1,297 @@
+---
+title: Multi-Rover ROS 2 Setup for Leo Rover
+sidebar_label: Multi-Rover ROS 2 Setup
+sidebar_position: 7
+keywords:
+  - Leo Rover
+  - ROS 2
+  - multi-robot
+  - namespace
+  - network configuration
+description: >-
+  Draft guide to connecting multiple Leo Rovers on a shared ROS 2 Jazzy network
+  with separate namespaces and TF frames.
+image: /img/robots/leo/leo-rover-1.9.webp
+---
+
+# Multi-Rover ROS 2 Setup
+
+:::warning Draft
+
+This guide describes a proposed setup for LeoOS with ROS 2 Jazzy.
+
+:::
+
+In this tutorial, you will connect two Leo Rovers and a computer to the same
+network and give each rover its own ROS namespace and TF frame prefix. The
+example uses `leo1` and `leo2`; you can extend it to more rovers by assigning
+each one a different name.
+
+ROS 2 nodes discover each other without a ROS 1 master. All participants in this
+example use the same [ROS domain ID][domain-id], while namespaces distinguish
+rover-specific nodes and topics. TF frame IDs also need unique prefixes: a topic
+namespace does not change the frame IDs inside messages.
+
+## Prerequisites
+
+- Two Leo Rovers running a current LeoOS image with ROS 2 Jazzy and current
+  firmware. Check that each rover works on its own before starting.
+- A computer with ROS 2 Jazzy installed and a network that permits communication
+  between its clients and DDS discovery traffic.
+- SSH access to each rover and familiarity with editing files on the rover.
+
+<LinkButton docId="guides/ssh" />
+<LinkButton docId="guides/connect-to-network" />
+<LinkButton docId="advanced-guides/install-ros-on-your-computer" />
+
+:::danger
+
+Do not connect rovers that have not been configured to a shared ROS domain while
+their nodes and firmware still use the same names. A velocity command could
+reach more than one rover. Configure and check each rover separately before
+bringing them onto the shared network. Keep the wheels clear of people and
+obstacles during testing.
+
+:::
+
+## Plan the network
+
+Connect the computer and both rovers to the same external Wi-Fi network. In this
+example, the router assigns the following addresses:
+
+| Device   | Shared network address | ROS domain ID | Robot namespace | TF prefix |
+| -------- | ---------------------- | ------------- | --------------- | --------- |
+| Rover 1  | `192.168.1.101`        | `10`          | `leo1`          | `leo1/`   |
+| Rover 2  | `192.168.1.102`        | `10`          | `leo2`          | `leo2/`   |
+| Computer | `192.168.1.100`        | `10`          | none            | none      |
+
+These addresses are examples; use the actual addresses assigned by your router.
+DHCP reservations can help keep them stable. Choose a domain ID that does not
+conflict with other ROS systems on the network; IDs from `0` to `101` are
+recommended for general compatibility. A domain ID and a namespace are not
+security boundaries: use a trusted network and consider [ROS 2
+security][ros-security] if needed.
+
+:::note
+
+Each rover's access point and Ethernet bridge normally use `10.0.0.1/24`. Do not
+connect those default bridges together: their addresses and DHCP services would
+conflict. Use a separate external network whose subnet does not overlap
+`10.0.0.0/24`, or configure the rover networks appropriately first. Client
+isolation on the external access point must be disabled.
+
+:::
+
+## Configure each rover
+
+Perform these steps on each rover separately, while other rovers that have not
+been configured are off or disconnected from the shared network. For example,
+connect to its own access point and use SSH. Use `leo1` for the first rover and
+`leo2` for the second.
+
+### Set the namespace and domain
+
+The current [LeoOS startup configuration][leoos-setup] uses `ROBOT_NAMESPACE`
+for the ROS launch and the micro-ROS agent. Its [robot launch
+file][leoos-launch] also derives the TF prefix from that namespace and passes it
+to the robot description and bringup. Check that your installed files have the
+same behavior; custom launch files, agent arguments, or older images may need
+additional changes.
+
+On the rover, back up and edit the startup configuration:
+
+```bash
+sudo cp /etc/ros/setup.bash /etc/ros/setup.bash.before-multi-rover
+sudo nano /etc/ros/setup.bash
+```
+
+For rover 1, set the existing `ROBOT_NAMESPACE` line and uncomment or add the
+`ROS_DOMAIN_ID` line:
+
+```bash title="/etc/ros/setup.bash"
+export ROBOT_NAMESPACE="leo1"
+export ROS_DOMAIN_ID=10
+```
+
+Use `leo2` instead of `leo1` on rover 2, keeping the domain ID the same. Use one
+assignment for each variable and leave the other existing settings intact. Use a
+simple name without a leading or trailing slash.
+
+The standard launch configuration uses `leo1/` as the frame prefix on rover 1,
+including for its URDF links, odometry and onboard camera frames. It does not
+automatically configure custom sensors or other launch files. Avoid adding a
+second prefix to the URDF or Robot State Publisher.
+
+:::warning
+
+The firmware runs through a separate micro-ROS agent, not as a node started by
+the robot launch file. Setting a launch namespace alone is not enough. The
+current LeoOS [agent startup script][leoos-agent] passes the robot namespace to
+the agent unless `UROS_AGENT_EXTRA_ARGS` overrides its default. Check your
+installed script and agent configuration, then verify the firmware subscription
+as described below. Do not assume that a generic micro-ROS agent or a customized
+installation supports this configuration.
+
+:::
+
+Restart both ROS startup services so that they read the updated file:
+
+```bash
+ros-restart
+```
+
+Check their status and logs if either service fails:
+
+```bash
+ros-status
+ros-logs
+```
+
+Open a new SSH session, or reload the settings in the existing terminal:
+
+```bash
+source /etc/ros/setup.bash
+ros2 daemon stop
+```
+
+Check the namespace and the firmware locally, substituting `leo2` on the second
+rover:
+
+```bash
+ros2 node list
+ros2 topic info --verbose /leo1/cmd_vel
+ros2 topic echo --once /leo1/merged_odom
+```
+
+Expect a `/leo1/firmware` node and a subscriber belonging to it on
+`/leo1/cmd_vel`. The odometry message should have `leo1/odom` and
+`leo1/base_footprint` as its frame IDs. If the firmware is still in the root
+namespace, the subscriber is missing, or odometry does not arrive, stop and
+resolve the agent or launch configuration before proceeding.
+
+### Connect to the external network
+
+Follow the Wi-Fi connection guide above on each rover. Find its address on the
+external network:
+
+```bash
+ip -4 addr show dev wlan_int
+```
+
+Record the `inet` address on the interface connected to the router. If your
+network configuration differs, find the appropriate interface with `ip -4 addr`.
+Do not use the rover's default access-point address as its address on the
+external network.
+
+## Verify the shared ROS graph
+
+Once both rovers are configured, connect them and the computer to the external
+network. On the computer, source ROS 2 Jazzy and select the same domain:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=10
+ros2 daemon stop
+```
+
+Run these commands on the computer, replacing the example IP addresses with the
+actual rover addresses:
+
+```bash
+ping -c 3 192.168.1.101
+ping -c 3 192.168.1.102
+ros2 node list
+ros2 topic list
+```
+
+You should see nodes and topics under both `/leo1` and `/leo2`, including
+`/leo1/firmware`, `/leo2/firmware`, `/leo1/cmd_vel`, `/leo2/cmd_vel`,
+`/leo1/merged_odom` and `/leo2/merged_odom`. Some ROS topics, such as `/tf`,
+`/tf_static` and `/rosout`, are shared rather than rover-specific.
+
+Check the command subscribers and odometry for both rovers:
+
+```bash
+ros2 topic info --verbose /leo1/cmd_vel
+ros2 topic info --verbose /leo2/cmd_vel
+ros2 topic echo --once /leo1/merged_odom
+ros2 topic echo --once /leo2/merged_odom
+```
+
+Each command topic should have the matching firmware node as a subscriber, and
+each odometry message should contain only that rover's prefixed frame IDs. Also
+inspect any custom nodes, sensors and absolute topic names: a namespace does not
+automatically rewrite absolute names.
+
+Check the transforms on the computer:
+
+```bash
+ros2 run tf2_ros tf2_echo leo1/odom leo1/base_link
+```
+
+After confirming that a transform is printed, press **Ctrl+C** and repeat for
+the second rover:
+
+```bash
+ros2 run tf2_ros tf2_echo leo2/odom leo2/base_link
+```
+
+Both trees should be available with distinct frame IDs. They remain separate:
+this setup does not establish a common map or tell the rovers where they are
+relative to each other. A shared map, localization, navigation and collision
+avoidance require additional configuration. Check frame IDs and transforms for
+all added sensors as well.
+
+## Using the rovers
+
+Address each rover explicitly from the computer, for example by publishing
+velocity commands to `/leo1/cmd_vel` or `/leo2/cmd_vel`. Before any movement,
+check the subscriber list and test one rover at a time in a clear, controlled
+area. Make sure no other controller or Web UI is publishing commands
+simultaneously. The [ROS development guide](./ros-development.mdx) explains the
+velocity command type and timeout.
+
+The default Web UI, sensor integrations and navigation examples may expect
+root-level topic or frame names. Verify and adapt their configuration to the
+chosen namespace and frame prefix before relying on them; this guide does not
+configure those applications.
+
+## Troubleshooting
+
+- **A rover is not visible:** Check IP connectivity, the domain ID in
+  `/etc/ros/setup.bash` on the rover and in the computer terminal, and restart
+  the rover services after changes. Check that discovery is not restricted to
+  localhost and that the network allows multicast and DDS traffic. Multiple
+  network interfaces or a firewall can also affect discovery; see the [ROS 2
+  discovery guide][discovery].
+- **Nodes appear but messages do not arrive:** Check topic types, endpoint
+  counts and QoS with `ros2 topic info --verbose`. A successful ping or node
+  discovery alone does not prove that data can flow.
+- **Firmware or `/cmd_vel` remains at the root:** Check the agent startup
+  script, its arguments and `ros-logs`. Restore a working configuration before
+  connecting that rover to the shared domain.
+- **Transforms are missing or mixed:** Check the `frame_id` and `child_frame_id`
+  fields of odometry and sensor messages, custom URDF links, TF publishers and
+  clocks. Ensure the rovers and computer have synchronized system time. A custom
+  sensor or node may need its own frame configuration.
+- **The Web UI or an integration stops working:** Check whether it uses absolute
+  root-level names or unprefixed frames. Namespacing the base system does not
+  automatically update those clients.
+
+To undo the configuration, restore the original settings in
+`/etc/ros/setup.bash` on each rover and run `ros-restart`. Disconnect the rovers
+from the shared ROS network first, because their original names may collide
+again.
+
+[domain-id]:
+  https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Domain-ID.html
+[discovery]:
+  https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html
+[leoos-agent]:
+  https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/usr/lib/ros/uros-agent
+[leoos-launch]:
+  https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/etc/ros/robot.launch.xml
+[leoos-setup]:
+  https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/etc/ros/setup.bash
+[ros-security]:
+  https://docs.ros.org/en/jazzy/Tutorials/Advanced/Security/Introducing-ros2-security.html
