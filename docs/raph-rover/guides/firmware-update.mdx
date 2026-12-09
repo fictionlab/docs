@@ -32,8 +32,9 @@ guide below:
 
 <LinkButton docId="guides/software-update" />
 
-Additionally, make sure that the robot is not running under a namespace. Verify
-that the field `ROBOT_NAMESPACE` is an empty string in `/etc/ros/setup.bash`.
+Ensure `ROBOT_NAMESPACE` is empty in `/etc/ros/setup.bash` so the robot does not
+use a namespace. If you change `ROBOT_NAMESPACE`, remember to restart ROS with
+`ros-restart` or reboot the robot.
 
 :::info
 
