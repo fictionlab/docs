@@ -248,12 +248,25 @@ image: /img/robots/raph/raph-rover.webp
 
 - `rplidar/scan` ([sensor_msgs/msg/LaserScan])
 
-  Raw laser scans from the onboard 2D LIDAR.
+  Unfiltered laser scans from the onboard 2D LIDAR. The default QoS uses
+  best-effort reliability.
 
 - `rplidar/scan_filtered` ([sensor_msgs/msg/LaserScan])
 
   Laser scans from the onboard 2D LIDAR with points from the rover contour,
-  antennas, and left and right motor covers filtered out.
+  antennas, and left and right motor covers filtered out. The filter subscribes
+  to `rplidar/scan` only while `rplidar/scan_filtered` has subscribers.
+
+- `rplidar/cloud` ([sensor_msgs/msg/PointCloud2])
+
+  Unfiltered point cloud from the RPLIDAR measurements. Messages are only
+  published when the `publish_point_cloud` parameter is set to `true`. The
+  default QoS uses best-effort reliability.
+
+- `rplidar/rplidar_driver/transition_event`
+  ([lifecycle_msgs/msg/TransitionEvent])
+
+  Lifecycle state transition events from the RPLIDAR driver.
 
 ### Other
 
@@ -357,13 +370,40 @@ image: /img/robots/raph/raph-rover.webp
 
 ### RPLIDAR
 
+- `rplidar/rplidar_driver/change_state` ([lifecycle_msgs/srv/ChangeState])
+
+  Request a lifecycle state transition for the RPLIDAR driver.
+
+- `rplidar/rplidar_driver/get_state` ([lifecycle_msgs/srv/GetState])
+
+  Get the current lifecycle state of the RPLIDAR driver.
+
+- `rplidar/rplidar_driver/get_available_states`
+  ([lifecycle_msgs/srv/GetAvailableStates])
+
+  Get the lifecycle states available to the RPLIDAR driver.
+
+- `rplidar/rplidar_driver/get_available_transitions`
+  ([lifecycle_msgs/srv/GetAvailableTransitions])
+
+  Get the lifecycle transitions available to the RPLIDAR driver.
+
+- `rplidar/rplidar_driver/get_transition_graph`
+  ([lifecycle_msgs/srv/GetAvailableTransitions])
+
+  Get the full lifecycle transition graph for the RPLIDAR driver.
+
 - `rplidar/start_motor` ([std_srvs/srv/Trigger])
 
-  Start the RPLIDAR motor. Works only if the standby mode is disabled.
+  Request the RPLIDAR motor to resume from standby. The driver must be active
+  and `auto_standby` must be disabled. A successful response means the request
+  was accepted; the motor may not have started yet.
 
 - `rplidar/stop_motor` ([std_srvs/srv/Trigger])
 
-  Stop the RPLIDAR motor. Works only if the standby mode is disabled.
+  Request the RPLIDAR motor to enter standby. The driver must be active and
+  `auto_standby` must be disabled. A successful response means the request was
+  accepted; the motor may not have stopped yet.
 
 ## Parameters
 
@@ -700,11 +740,23 @@ image: /img/robots/raph/raph-rover.webp
 
 ### rplidar/rplidar_driver
 
-The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`.
+The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`. The
+defaults below apply when launched through Raph Rover's bringup; standalone
+driver defaults may differ.
+
+The `scan_mode`, `rpm`, `auto_standby`, `publish_point_cloud`,
+`interpolated_rays`, and `computed_ray_count` parameters can be updated while
+the driver is running. Other driver parameters are loaded during lifecycle
+configuration; changing them at runtime does not immediately update the driver.
 
 - `serial_port` (type: `string`, default: `/dev/ttyS5`)
 
   Serial port used to connect to the LIDAR.
+
+- `frame_id` (type: `string`, default: `laser_frame`)
+
+  Frame ID used in the laser scans. The launch file adds the `tf_frame_prefix`
+  argument to this value.
 
 - `serial_baudrate` (type: `int`, default: `1000000`)
 
@@ -724,11 +776,65 @@ The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`.
 
 - `auto_standby` (type: `bool`, default: `true`)
 
-  Whether the driver automatically places the LIDAR in standby when appropriate.
+  When enabled, the motor stops when there are no subscribers to `rplidar/scan`
+  or, if point cloud publishing is enabled, `rplidar/cloud`. It restarts when a
+  subscriber connects. The filter subscribes to `rplidar/scan` when
+  `rplidar/scan_filtered` has subscribers. Manual motor services are rejected
+  while `auto_standby` is enabled.
 
 - `publish_tf` (type: `bool`, default: `false`)
 
   Whether the driver publishes a transform for the LIDAR frame.
+
+- `publish_point_cloud` (type: `bool`, default: `false`)
+
+  Whether to publish a point cloud on `rplidar/cloud`.
+
+- `interpolated_rays` (type: `bool`, default: `false`)
+
+  Whether to interpolate scan rays between measurements instead of placing
+  measurements into angular bins.
+
+- `computed_ray_count` (type: `int`, default: `1450`)
+
+  Number of rays in the scan when `interpolated_rays` is enabled.
+
+- `use_intensities` (type: `bool`, default: `false`)
+
+  Whether to include intensities in laser scans.
+
+- `intensities_as_angles` (type: `bool`, default: `false`)
+
+  Whether to report measurement angles in the scan's intensities array. Requires
+  `use_intensities` and does not apply when `interpolated_rays` is enabled.
+
+- `max_distance` (type: `float`, default: `0.0`)
+
+  Maximum range in meters reported in laser scans. `0.0` uses the hardware
+  limit. Measurements beyond this range are not clipped from the ranges array.
+
+- `dummy_mode` (type: `bool`, default: `false`)
+
+  Whether to use simulated scan data instead of LIDAR hardware.
+
+- `qos_policy` (type: `string`, default: `sensor_data`)
+
+  QoS profile for the scan and point cloud publishers. Supported values include
+  `sensor_data`, `services_default`, and `system_default`.
+
+- `max_retries` (type: `int`, default: `3`)
+
+  Number of communication errors allowed before the driver resets.
+
+- `angle_offset` (type: `float`, default: `0.0`)
+
+  Angle added to scan measurements in radians.
+
+- `symmetric_angle_range` (type: `bool`, default: `false`)
+
+  Whether to report angles in the range from `-pi` to `pi` instead of `0` to
+  `2*pi`. Changing this also requires adjusting the configured angular filters:
+  the default right motor cover filter uses angles greater than `pi`.
 
 [ackermann_msgs/msg/AckermannDrive]:
   https://github.com/ros-drivers/ackermann_msgs/blob/ros2/msg/AckermannDrive.msg
@@ -736,6 +842,16 @@ The driver runs as the autostarted lifecycle node `rplidar/rplidar_driver`.
   https://docs.ros2.org/latest/api/diagnostic_msgs/msg/DiagnosticArray.html
 [geometry_msgs/msg/Twist]:
   https://docs.ros2.org/latest/api/geometry_msgs/msg/Twist.html
+[lifecycle_msgs/msg/TransitionEvent]:
+  https://docs.ros.org/en/jazzy/p/lifecycle_msgs/msg/TransitionEvent.html
+[lifecycle_msgs/srv/ChangeState]:
+  https://docs.ros.org/en/jazzy/p/lifecycle_msgs/srv/ChangeState.html
+[lifecycle_msgs/srv/GetAvailableStates]:
+  https://docs.ros.org/en/jazzy/p/lifecycle_msgs/srv/GetAvailableStates.html
+[lifecycle_msgs/srv/GetAvailableTransitions]:
+  https://docs.ros.org/en/jazzy/p/lifecycle_msgs/srv/GetAvailableTransitions.html
+[lifecycle_msgs/srv/GetState]:
+  https://docs.ros.org/en/jazzy/p/lifecycle_msgs/srv/GetState.html
 [nav_msgs/msg/Odometry]:
   https://docs.ros2.org/latest/api/nav_msgs/msg/Odometry.html
 [rcl_interfaces/msg/Log]:
