@@ -59,6 +59,8 @@ image: /img/robots/raph/raph-rover.webp
 
 ## Published topics
 
+### Controller
+
 - `controller/imu/data` ([sensor_msgs/msg/Imu])
 
   Filtered readings from the onboard IMU. These include:
@@ -96,6 +98,12 @@ image: /img/robots/raph/raph-rover.webp
 - `controller/power_system_state` ([raph_interfaces/msg/PowerSystemState])
 
   Current information about the power system.
+
+- `joint_states` ([sensor_msgs/msg/JointState])
+
+  Current state of the robot joints.
+
+### OAK-D
 
 - `oak/imu/data_raw` ([sensor_msgs/msg/Imu])
 
@@ -236,6 +244,8 @@ image: /img/robots/raph/raph-rover.webp
   Names of the classes indexed by the `oak/nn/segmentation` mask. Only published
   when a segmentation model is used.
 
+### RPLIDAR
+
 - `rplidar/scan` ([sensor_msgs/msg/LaserScan])
 
   Raw laser scans from the onboard 2D LIDAR.
@@ -245,9 +255,7 @@ image: /img/robots/raph/raph-rover.webp
   Laser scans from the onboard 2D LIDAR with points from the rover contour,
   antennas, and left and right motor covers filtered out.
 
-- `joint_states` ([sensor_msgs/msg/JointState])
-
-  Current state of the robot joints.
+### Other
 
 - `robot_description` ([std_msgs/msg/String])
 
@@ -273,6 +281,8 @@ image: /img/robots/raph/raph-rover.webp
   [tf2 library](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Tf2.html).
 
 ## Services
+
+### Controller
 
 - `controller/get_controller_info` ([raph_interfaces/srv/GetControllerInfo])
 
@@ -318,6 +328,8 @@ image: /img/robots/raph/raph-rover.webp
 
   Set the current steering mode.
 
+### System
+
 - `controller_bridge/get_fw_update_available` ([std_srvs/srv/Trigger])
 
   Check whether a firmware update is available. The response's `success` field
@@ -336,10 +348,14 @@ image: /img/robots/raph/raph-rover.webp
 
   Perform onboard computer's system reboot.
 
+### OAK-D
+
 - `oak/capture_still` ([std_srvs/srv/Trigger])
 
   Capture a full resolution still image using the OAK camera and publish it to
   the `oak/rgb_still/image_still` topic.
+
+### RPLIDAR
 
 - `rplidar/start_motor` ([std_srvs/srv/Trigger])
 
