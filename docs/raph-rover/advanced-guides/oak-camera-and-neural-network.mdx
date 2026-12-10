@@ -19,6 +19,10 @@ the camera.
 
 ## Prerequisites
 
+RaphOS `1.1.0` or later is required. See the
+[RaphOS update guide](../guides/software-update.mdx) if you need to update your
+rover.
+
 Connect to Raph Rover and its network:
 
 <LinkButton docId="guides/ssh" />
@@ -60,24 +64,15 @@ letterboxed for the selected model.
 
 ## Inspecting camera streams
 
-The wrapper's topics are under the `/oak` node. List them on the rover or a
-computer connected to its ROS 2 network:
+The wrapper publishes camera streams under the `/oak` namespace. List the
+available topics on the rover or a computer connected to its ROS 2 network:
 
 ```bash
 ros2 topic list | grep '^/oak/'
 ```
 
-Common streams include:
-
-| Topic                                                     | Description                     |
-| --------------------------------------------------------- | ------------------------------- |
-| `/oak/rgb/image_raw`                                      | RGB camera image                |
-| `/oak/rgb_rect/image_rect`                                | Undistorted RGB image           |
-| `/oak/left/image_raw`, `/oak/right/image_raw`             | Mono stereo-camera images       |
-| `/oak/left_rect/image_rect`, `/oak/right_rect/image_rect` | Rectified stereo-camera images  |
-| `/oak/stereo/image_raw`                                   | Depth image (`16UC1`)           |
-| `/oak/points`                                             | Point cloud computed from depth |
-| `/oak/imu/data_raw`                                       | Raw IMU data                    |
+For the complete list of published topics, see the
+[Raph Rover ROS 2 API reference](../documentation/ros-api.mdx#published-topics).
 
 Image streams also have camera-info topics; most support a compressed image
 variant. For example, check whether the RGB image is being published:
