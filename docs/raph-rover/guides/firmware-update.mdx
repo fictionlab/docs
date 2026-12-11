@@ -26,11 +26,15 @@ You can use the
 flash the newest firmware from the rover's onboard computer. This package
 contains flashing scripts and the latest firmware binaries.
 
+:::info
+
 Before flashing the firmware, make sure that you are running the latest version
 of the RaphOS on your rover. You can find out how to update the RaphOS in the
 guide below:
 
 <LinkButton docId="guides/software-update" />
+
+:::
 
 Ensure `ROBOT_NAMESPACE` is empty in `/etc/ros/setup.bash` so the robot does not
 use a namespace. If you change `ROBOT_NAMESPACE`, remember to restart ROS with
