@@ -24,8 +24,9 @@ This guide describes a proposed setup for LeoOS with ROS 2 Jazzy.
 
 In this tutorial, you will connect two Leo Rovers and a computer to the same
 network and give each rover its own ROS namespace and TF frame prefix. The
-example uses `leo1` and `leo2`; you can extend it to more rovers by assigning
-each one a different name.
+network can be provided either by an external router or by the access point of
+one of the rovers. The example uses `leo1` and `leo2`; you can extend it to more
+rovers by assigning each one a different name.
 
 ROS 2 nodes discover each other without a ROS 1 master. All participants in this
 example use the same [ROS domain ID][domain-id], while namespaces distinguish
@@ -56,6 +57,22 @@ obstacles during testing.
 
 ## Plan the network
 
+Choose one of the two network topologies:
+
+- **External router** - the computer and all rovers connect to a Wi-Fi network
+  provided by a router. This is the better choice if you have a router
+  available, want to use more than two rovers, or need the rovers to stay
+  connected independently of each other.
+- **Rover access point** - one rover (the _host_) provides its own access point,
+  and the other rover and the computer connect to it. No additional hardware is
+  needed, but the whole network depends on the host rover: it must be powered on
+  and all devices must stay within its Wi-Fi range.
+
+The domain ID, namespace and TF prefix settings are the same for both options.
+Only the network setup differs.
+
+### External router
+
 Connect the computer and both rovers to the same external Wi-Fi network. In this
 example, the router assigns the following addresses:
 
@@ -79,6 +96,34 @@ connect those default bridges together: their addresses and DHCP services would
 conflict. Use a separate external network whose subnet does not overlap
 `10.0.0.0/24`, or configure the rover networks appropriately first. Client
 isolation on the external access point must be disabled.
+
+:::
+
+### Rover access point
+
+In this topology, `leo1` is the host. Its access point and DHCP server work as
+configured by default, so the computer and `leo2` connect to the `10.0.0.0/24`
+network that it provides. `leo2` uses its internal Wi-Fi interface as a client,
+so its own access point has to be disabled: it would otherwise provide the same
+`10.0.0.0/24` network and conflict with the host.
+
+| Device                 | Network address                  | ROS domain ID | Robot namespace | TF prefix |
+| ---------------------- | -------------------------------- | ------------- | --------------- | --------- |
+| Rover 1 (host)         | `10.0.0.1`                       | `10`          | `leo1`          | `leo1/`   |
+| Rover 2 (Wi-Fi client) | assigned by Rover 1 (`10.0.0.x`) | `10`          | `leo2`          | `leo2/`   |
+| Computer               | assigned by Rover 1 (`10.0.0.x`) | `10`          | none            | none      |
+
+Rover 1 assigns addresses from `10.0.0.10` to `10.0.0.200`. Check the actual
+addresses as described in the next sections. Because the access point does not
+provide an internet connection, the rovers and the computer will only have
+access to each other.
+
+:::warning
+
+Do not connect a rover to another rover's access point while its own access
+point is still enabled. Both rovers would use `10.0.0.1` on the same
+`10.0.0.0/24` subnet, so addresses and DHCP services would conflict. Follow the
+steps below to disable the access point of the client rover first.
 
 :::
 
@@ -169,7 +214,9 @@ Expect a `/leo1/firmware` node and a subscriber belonging to it on
 namespace, the subscriber is missing, or odometry does not arrive, stop and
 resolve the agent or launch configuration before proceeding.
 
-### Connect to the external network
+### Connect to the network
+
+#### External router
 
 Follow the Wi-Fi connection guide above on each rover. Find its address on the
 external network:
@@ -183,10 +230,61 @@ network configuration differs, find the appropriate interface with `ip -4 addr`.
 Do not use the rover's default access-point address as its address on the
 external network.
 
+#### Rover access point
+
+Optionally, change the SSID and password of the host rover (`leo1`) so that they
+are unique and not the defaults. Make sure it works as an access point before
+configuring the client rover.
+
+<LinkButton docId="guides/network-configuration" />
+
+Then configure the client rover (`leo2`). Connect to it through its own access
+point and use SSH. First, save the Wi-Fi profile of the host's access point
+without activating it, replacing the SSID and password with the host's values:
+
+```bash
+sudo nmcli connection add type wifi ifname wlan_int con-name leo1-ap \
+  ssid "LeoRover-XXXX" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "password" \
+  connection.autoconnect yes
+```
+
+Then disable the access point of this rover and reboot it:
+
+```bash
+sudo leo-config ap disable
+sudo reboot
+```
+
+After the reboot, `leo2` no longer provides its own access point. Make sure
+`leo1` is powered on, then connect your computer to its access point. `leo2`
+connects to it automatically. You can now access `leo2` through the `leo1`
+network.
+
+On `leo2`, check that it received an address from the host and that its bridge
+does not use the same subnet:
+
+```bash
+ip -4 addr show dev wlan_int
+ip -4 addr show dev br0
+```
+
+The `wlan_int` interface should have a `10.0.0.x` address other than `10.0.0.1`,
+and `br0` should not have any address in `10.0.0.0/24`. If it does, check that
+nothing is plugged into the Ethernet port of this rover and that the access
+point is disabled. Do not connect the Ethernet port of the client rover to the
+host's network.
+
+On `leo1`, you can list the addresses assigned to the connected devices:
+
+```bash
+cat /var/lib/misc/dnsmasq.leases
+```
+
 ## Verify the shared ROS graph
 
-Once both rovers are configured, connect them and the computer to the external
-network. On the computer, source ROS 2 Jazzy and select the same domain:
+Once both rovers are configured, connect them and the computer to the shared
+network: the external router or the access point of the host rover. On the
+computer, source ROS 2 Jazzy and select the same domain:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -195,7 +293,8 @@ ros2 daemon stop
 ```
 
 Run these commands on the computer, replacing the example IP addresses with the
-actual rover addresses:
+actual rover addresses (for the rover access point topology, `leo1` is
+`10.0.0.1`):
 
 ```bash
 ping -c 3 192.168.1.101
@@ -264,6 +363,20 @@ configure those applications.
   localhost and that the network allows multicast and DDS traffic. Multiple
   network interfaces or a firewall can also affect discovery; see the [ROS 2
   discovery guide][discovery].
+- **Only some nodes or topics are visible, or they differ between machines:**
+  Ping works, but default DDS discovery relies on multicast, which Wi-Fi
+  routers often drop or throttle. Use unicast discovery by setting
+  `ROS_STATIC_PEERS` to the semicolon-separated addresses of all rovers and the
+  computer, for example
+  `export ROS_STATIC_PEERS="192.168.1.100;192.168.1.101;192.168.1.102"`. Set it
+  in the computer terminal and in `/etc/ros/setup.bash` on each rover, run
+  `ros-restart` on the rovers, and run `ros2 daemon stop` on every machine.
+- **The client rover does not join the host's access point:** Make sure the host
+  is powered on before the client boots, and check the saved profile with
+  `nmcli connection show leo1-ap` and the SSID and password on the host. Verify
+  that `wlan_int` of the client rover is not used for another connection, and
+  that the host's access point is within range. You can also try
+  `sudo nmcli connection up leo1-ap`.
 - **Nodes appear but messages do not arrive:** Check topic types, endpoint
   counts and QoS with `ros2 topic info --verbose`. A successful ping or node
   discovery alone does not prove that data can flow.
@@ -282,6 +395,19 @@ To undo the configuration, restore the original settings in
 `/etc/ros/setup.bash` on each rover and run `ros-restart`. Disconnect the rovers
 from the shared ROS network first, because their original names may collide
 again.
+
+If you used the rover access point topology, also restore the access point of
+the client rover and remove the saved Wi-Fi profile. Connect to the client rover
+through the host's access point and run:
+
+```bash
+sudo nmcli connection delete leo1-ap
+sudo leo-config ap wlan_ext
+sudo reboot
+```
+
+Use `wlan_int` instead of `wlan_ext` if the rover's access point is hosted by
+the internal Wi-Fi interface.
 
 [domain-id]:
   https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Domain-ID.html
