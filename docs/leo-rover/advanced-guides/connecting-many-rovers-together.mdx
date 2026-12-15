@@ -248,7 +248,65 @@ sudo nmcli connection add type wifi ifname wlan_int con-name leo1-ap \
   connection.autoconnect yes
 ```
 
-Then disable the access point of this rover and reboot it:
+The default Ethernet bridge also assigns `br0` the address `10.0.0.1/24`.
+Disabling the access point does not remove this address, so it would conflict
+with `leo1` and can prevent access to `leo2` over Wi-Fi. Set the address list
+for `br0` to empty in the persistent Netplan configuration on `leo2` before
+rebooting:
+
+```bash
+sudo cp /etc/netplan/10-eth-bridge.yaml \
+  /etc/netplan/10-eth-bridge.yaml.before-multi-rover
+sudo nano /etc/netplan/10-eth-bridge.yaml
+```
+
+In the `br0` section, replace the static address with an empty list and leave
+the other settings unchanged:
+
+```yaml
+    br0:
+      renderer: networkd
+      addresses: []
+      interfaces:
+      - eth0
+      link-local: []
+```
+
+Validate the Netplan configuration:
+
+```bash
+sudo netplan generate
+```
+
+The `ros-nodes` and `uros-agent` user services normally run
+`systemd-networkd-wait-online` before starting. In this topology, `wlan_int` is
+managed by NetworkManager, while the unnumbered `br0` is managed by
+systemd-networkd. The wait can time out on `br0` and prevent the ROS services
+from starting. On `leo2`, replace that pre-start check with a wait for
+NetworkManager.
+
+Run these commands as `pi`, without `sudo`, and add the following override:
+
+```bash
+systemctl --user edit ros-nodes.service
+```
+
+```ini
+[Service]
+ExecStartPre=
+ExecStartPre=/usr/bin/nm-online --quiet --timeout=60
+```
+
+Repeat the edit with `uros-agent.service` and the same override, then reload the
+user service definitions:
+
+```bash
+systemctl --user edit uros-agent.service
+systemctl --user daemon-reload
+```
+
+Then disable the access point of this rover and reboot it so the persistent
+network changes and service overrides take effect:
 
 ```bash
 sudo leo-config ap disable
@@ -270,9 +328,33 @@ ip -4 addr show dev br0
 
 The `wlan_int` interface should have a `10.0.0.x` address other than `10.0.0.1`,
 and `br0` should not have any address in `10.0.0.0/24`. If it does, check that
-nothing is plugged into the Ethernet port of this rover and that the access
+nothing is plugged into the Ethernet port of this rover and that its access
 point is disabled. Do not connect the Ethernet port of the client rover to the
-host's network.
+host's network. Since `br0` has no IP address in this configuration, access
+`leo2` through `leo1`'s access point, not through its Ethernet port.
+
+If an already-configured `leo2` still has `10.0.0.1/24` on `br0` and cannot be
+reached over Wi-Fi, use a local console to remove the address temporarily:
+
+```bash
+sudo ip addr del 10.0.0.1/24 dev br0
+```
+
+Then set `addresses: []` in the `br0` section of
+`/etc/netplan/10-eth-bridge.yaml` as described above. The `ip addr del` command
+alone is not persistent and the address will return when Netplan reapplies the
+configuration. Confirm that `br0` no longer has an address in `10.0.0.0/24`,
+then test the connection to the host from `leo2`:
+
+```bash
+ping -I wlan_int -c 3 10.0.0.1
+```
+
+After rebooting, check that the ROS services started:
+
+```bash
+systemctl --user status ros-nodes.service uros-agent.service
+```
 
 On `leo1`, you can list the addresses assigned to the connected devices:
 
@@ -432,6 +514,10 @@ configure those applications.
   that `wlan_int` of the client rover is not used for another connection, and
   that the host's access point is within range. You can also try
   `sudo nmcli connection up leo1-ap`.
+- **A ROS service fails with `start-pre operation timed out`:** In the rover
+  access point topology, check that the client rover's `ros-nodes` and
+  `uros-agent` user services use the `nm-online` pre-start override described
+  above. Reload the user service definitions and run `ros-restart`.
 - **Nodes appear but messages do not arrive:** Check topic types, endpoint
   counts and QoS with `ros2 topic info --verbose`. A successful ping or node
   discovery alone does not prove that data can flow.
@@ -457,6 +543,7 @@ through the host's access point and run:
 
 ```bash
 sudo nmcli connection delete leo1-ap
+sudo leo-config eth bridge
 sudo leo-config ap wlan_ext
 sudo reboot
 ```
