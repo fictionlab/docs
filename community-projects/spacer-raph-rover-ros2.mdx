@@ -1,0 +1,81 @@
+---
+title: 'SpaceR Raph Rover: ROS 2 Jazzy Stack in Docker'
+description:
+  Docker and ROS 2 Jazzy stack for SpaceR's Raph Rover on a Jetson Orin Nano,
+  with stereo, LiDAR and depth cameras communicating over Zenoh.
+authors:
+  - name: Raúl Castilla Arquillo
+    title: Planetary Robotics Co-Lead, SpaceR
+    url: https://raulcastar.me
+    image_url: /img/community-projects/spacer/raul-castilla-arquillo.webp
+    socials:
+      github: raulcastar
+      linkedin: raulcastilla
+tags: [raph-rover]
+image: /img/community-projects/spacer-raph-rover-ros2/cover.webp
+company:
+  name: SpaceR, University of Luxembourg
+  url: https://www.uni.lu/snt-en/research-groups/spacer/
+  logo_url: /img/community-projects/spacer/spacer-logo.webp
+---
+
+This is the Docker and ROS 2 Jazzy stack we run on our Raph Rover at SpaceR,
+University of Luxembourg. The rover runs on a Jetson Orin Nano, with a Bumblebee
+X stereo camera, a Livox HAP LiDAR and an OAK-D Pro W, and every component is a
+self-contained Docker service whose ROS 2 nodes communicate over Zenoh.
+
+{/* truncate */}
+
+<ImageZoom
+  loading="eager"
+  src="/img/community-projects/spacer-raph-rover-ros2/cover.webp"
+  alt="The Raph Rover with SpaceR's sensor payload on lunar regolith in the LunaLab"
+  width="1080"
+  height="810"
+/>
+
+## Project overview
+
+We use the Raph Rover in SpaceR's LunaLab, a lunar analogue facility, to test
+navigation and perception for planetary rovers. We replaced the rover's onboard
+computer with an NVIDIA Jetson Orin Nano and added our own sensor payload. The
+stack runs it as a set of Docker Compose services on ROS 2 Jazzy (Ubuntu 24.04),
+with the base controller bridged in from DDS to Zenoh.
+
+## Key features
+
+- **Sensor payload:** a Teledyne FLIR Bumblebee X stereo camera as the
+  navigation camera, a Luxonis OAK-D Pro W as the localization camera, a Livox
+  HAP LiDAR and a WIT Motion WT901C IMU, next to the base controller's IMU.
+- **One container per component:** sensor drivers, Ackermann wheel odometry,
+  voxel-filtered point clouds and gamepad teleoperation each run as their own
+  service.
+- **Zenoh communication** (`rmw_zenoh_cpp`), with a router tuned for large point
+  clouds and a typed DDS-to-Zenoh relay for the base controller.
+- **Operator side:** gamepad teleoperation and a debug container with RViz and
+  rqt, started with a single script on the operator's computer.
+
+## Digital twin in MARE
+
+The rover has a digital twin in
+[MARE](https://github.com/raulcastar/MARE-Lunar-Simulator), our open-source
+lunar rover simulator in Unreal Engine 5. The twin carries the same payload and
+cameras, so navigation and perception can be developed in simulation before
+running on the robot.
+
+<ImageZoom
+  src="/img/community-projects/spacer-raph-rover-ros2/digital-twin.webp"
+  alt="The Raph Rover's digital twin on lunar terrain in the MARE simulator"
+  width="1200"
+  height="675"
+/>
+
+The stack was developed in collaboration with Javier Urbaneja Sánchez, and the
+sensor payload was designed by Gabriel García (SpaceR).
+
+## Resources
+
+- [SpaceR Raph Rover ROS 2 on GitHub](https://github.com/snt-spacer/SpaceR-Raph-Rover-ROS2)
+- [MARE lunar rover simulator](https://github.com/raulcastar/MARE-Lunar-Simulator)
+- [Author's website](https://raulcastar.me)
+- [SpaceR research group](https://www.uni.lu/snt-en/research-groups/spacer/)
