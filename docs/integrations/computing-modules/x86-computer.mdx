@@ -1,0 +1,333 @@
+---
+title: Additional x86 Computer Integration with Leo Rover
+sidebar_label: Additional computer
+description: >-
+  Guide to connecting an additional computer to Leo Rover's Raspberry Pi and
+  preparing ROS 2 communication between the two computers.
+image: /img/robots/leo/leo-rover-1.9-shop.webp
+---
+
+{/* TODO: Replace images with integration kit images */}
+
+<ImageZoom
+  loading="eager"
+  src="/img/robots/leo/leo-rover-1.9-shop.webp"
+  alt="Leo Rover"
+  width="4000"
+  height="3000"
+  figStyle={{
+    width: 500,
+  }}
+/>
+
+# Additional Computer Integration
+
+This tutorial will guide you through connecting an additional computer to Leo
+Rover's Raspberry Pi over Ethernet. The goal is to configure both computers to
+communicate over ROS 2, so you can run ROS 2 nodes on the additional computer
+and use the rover's ROS interfaces.
+
+## What to expect?
+
+After completing this tutorial, the additional computer and the rover's
+Raspberry Pi will be connected to the same network and able to communicate over
+ROS 2. You will be able to run ROS 2 nodes on the additional computer and access
+the rover's ROS interfaces.
+
+## Selecting, mounting, and powering the additional computer
+
+This guide uses the **UPBoard 7000** with an Intel N100 processor as its
+reference computer. See the
+[UPBoard 7000 specifications](https://up-board.org/up-7000/).
+
+Other x86-64 computers can be used if they can run Ubuntu 24.04 and have an
+Ethernet port or a compatible adapter. Mounting and power requirements depend on
+the computer you choose. Securely mount it to the rover, provide adequate
+cooling, and keep its weight within the rover's
+[payload limits](/leo-rover/documentation/specification).
+
+You can power the additional computer from a separate battery or from the Leo
+Rover batteries using a suitable power converter or the
+[Powerbox](/leo-rover/addons/powerbox). Check that the supply's voltage and
+current ratings match the computer's requirements, including its peak power
+draw. Do not connect a computer directly to the rover battery unless it supports
+the battery's full voltage range. Powering the computer from the rover also
+reduces available battery runtime.
+
+## Prerequisites
+
+Below is the list of all necessary tutorials and hardware components required to
+complete the integration.
+
+<LinkButton
+  to="/leo-rover/guides/connect-to-rover-ap"
+  title="Connect to Leo Rover AP"
+  description="Learn how to connect to your Leo Rover via Wi-Fi."
+/>
+
+<LinkButton
+  to="/leo-rover/guides/ssh"
+  title="Connect to Leo Rover via SSH"
+  description="Guide on how to connect to your Leo Rover using SSH for remote access"
+/>
+
+<LinkButton
+  to="/leo-rover/guides/connect-to-network"
+  title="Connect to network"
+  description="Guide on how to connect your Leo Rover to a Wi-Fi network, enabling internet access"
+/>
+
+You will also need an additional computer with an Ethernet port, or a compatible
+Ethernet adapter.
+
+## Installing Ubuntu on the additional computer
+
+This guide uses Ubuntu **24.04 LTS Desktop**, which is compatible with the ROS 2
+Jazzy installation steps below.
+
+:::warning
+
+Installing an operating system can erase data on the computer. Back up any
+important files before continuing, and check the disk selection carefully.
+
+:::
+
+1. Download the Ubuntu 24.04 LTS Desktop image from the
+   [Ubuntu 24.04 release page](https://releases.ubuntu.com/24.04/).
+2. Create a bootable USB drive using the
+   [Ubuntu installation guide](https://ubuntu.com/tutorials/install-ubuntu-desktop#1-overview).
+   Creating the installer erases the USB drive.
+3. Connect a monitor and keyboard to the additional computer, insert the USB
+   drive, and start it from the drive. The key for opening the boot menu varies
+   by computer; check its documentation if needed.
+4. Choose **Install Ubuntu** and follow the on-screen steps. Connect to the
+   internet during installation if prompted.
+5. Choose the disk layout that suits your setup. If you choose to erase a disk,
+   all data on that disk will be deleted.
+6. Complete the installation, restart the computer, and remove the USB drive
+   when prompted.
+
+Ubuntu updates and ROS 2 installation require internet access, but not Wi-Fi
+specifically. If the additional computer has no Wi-Fi, connect it to an
+internet-connected network over Ethernet. If internet access is not available
+during setup, postpone the package updates and ROS 2 installation until the
+Ethernet link is configured. If you plan to use the rover's internet connection,
+make sure the rover is
+[connected to a network](/leo-rover/guides/connect-to-network).
+
+After Ubuntu starts and internet access is available, install package updates:
+
+```bash
+sudo apt update && sudo apt upgrade
+```
+
+To connect to the additional computer remotely over SSH, install and enable the
+SSH server on the additional computer:
+
+```bash
+sudo apt install -y openssh-server
+sudo systemctl enable --now ssh
+```
+
+Next, install ROS 2 by following the
+[ROS 2 Jazzy instructions for Ubuntu](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html).
+
+:::tip
+
+If you don't plan to use ROS GUI tools (like RViz or rqt) on the additional
+computer, you can install the `ros-jazzy-ros-base` package instead of the full
+`ros-jazzy-desktop` one.
+
+:::
+
+:::tip
+
+To avoid sourcing the ROS 2 environment manually in every new terminal, add it
+to your `~/.bashrc`:
+
+```bash
+echo "source /opt/ros/jazzy/setup.bash" >> ~/.bashrc
+```
+
+:::
+
+If the additional computer has a Wi-Fi radio, disable Wi-Fi before connecting it
+to the rover over Ethernet. Keeping Wi-Fi and Ethernet active at the same time
+can cause network routing conflicts. You can turn off Wi-Fi in the operating
+system's network settings or run:
+
+```bash
+nmcli radio wifi off
+```
+
+With Ubuntu and ROS 2 installed, continue with the hardware integration and
+connect the additional computer to the rover's Raspberry Pi over Ethernet.
+
+## Hardware integration
+
+### Mounting
+
+[If the integration kit includes a mounting adapter, start with:]
+
+If you bought the integration from us, you can use the mounting adapter included
+in the package. It is designed to mount the [sensor/component] on [location] of
+the rover.
+
+Required components:
+
+- [Component 1]
+- [Component 2 - adapter]
+- [Screw type A] x[n]
+- [Screw type B] x[n]
+
+To mount the sensor:
+
+1. [First mounting step.]
+2. [Second mounting step.]
+3. [Third mounting step - fasten to rover.]
+
+:::tip
+
+If you don't have the integration kit, you can also 3D print the adapter plate
+yourself. Get the files from the
+[addon adapters](../addon-adapters#[adapter-anchor]) page.
+
+:::
+
+:::note
+
+The URDF model provided in this guide assumes the sensor is mounted using our
+adapter plate in the default position. If you mount the sensor in a different
+position, you will need to adjust the origin values in the URDF file accordingly
+so that the sensor is correctly positioned in the robot model.
+
+:::
+
+:::info
+
+[Any important notes about positioning, field of view, or clearance.]
+
+:::
+
+### Wiring
+
+[Describe the connection chain with numbered steps. Example:]
+
+1. [First connection step - e.g. connect cable to sensor.]
+2. [Second connection step - e.g. connect to adapter.]
+3. [Third connection step - e.g. connect to rover's port.]
+
+[Picture of the wiring.]
+
+[Notes about cable management, power, and optional addons. Example:]
+
+This connection provides both power and data transfer to the sensor, so no
+external power source is necessary. However, if you want a cleaner and more
+reliable connection, we recommend using the Powerbox addon:
+
+{/* <Powerbox /> */}
+
+## Software integration
+
+### Connecting the additional computer to the Leo Rover network
+
+Connect the additional computer to the rover using an Ethernet cable. If the
+computer does not have an Ethernet port, use a compatible USB-to-Ethernet
+adapter. On the Raspberry Pi, the rover's USB-to-Ethernet adapter creates a new
+interface that must be added to the network bridge.
+
+To do that, log in to the Raspberry Pi via SSH (from the additional computer or
+another computer on the rover's network) and open the Netplan configuration file
+that manages the Ethernet bridge:
+
+```bash
+sudo nano /etc/netplan/10-eth-bridge.yaml
+```
+
+Add the `eth1` interface configuration to the `/etc/netplan/10-eth-bridge.yaml`
+file. The final file should look like this:
+
+```yaml title="/etc/netplan/10-eth-bridge.yaml"
+# Creates a bridge interface and adds Ethernet interfaces to it.
+network:
+  version: 2
+  ethernets:
+    eth0:
+      renderer: networkd
+      optional: true
+    eth1:
+      renderer: networkd
+      optional: true
+  bridges:
+    br0:
+      renderer: networkd
+      interfaces: [eth0, eth1]
+      addresses: [10.0.0.1/24]
+      link-local: []
+```
+
+Restart the Raspberry Pi to apply changes:
+
+```bash
+sudo reboot
+```
+
+:::note
+
+This will disconnect you from the rover's Wi-Fi network, so make sure to
+reconnect after the reboot.
+
+:::
+
+Now the additional computer should receive an IP address in the `10.0.0.x` range
+and be accessible from the rover network.
+
+:::tip
+
+In order to find the additional computer's IP address, you can use `nmap` from
+your local machine connected to the Leo Rover network:
+
+```bash
+sudo apt install -y nmap
+nmap -sn 10.0.0.1/24
+```
+
+:::
+
+Now you can connect to the additional computer via SSH, using the username you
+created during the setup and the IP address you found above:
+
+```bash
+ssh <username>@<additional_computer_ip_address>
+```
+
+To verify that the additional computer can communicate with the rover, list the
+available ROS topics. You should see the rover's topics, such as
+`/firmware/battery`:
+
+```bash
+ros2 topic list
+```
+
+You can also check that the data is coming through by printing the battery
+messages:
+
+```bash
+ros2 topic echo /firmware/battery
+```
+
+:::tip
+
+If the rover's topics are not visible, make sure that both the additional
+computer and the rover use the same `ROS_DOMAIN_ID`. You can find more
+information in the [ROS Development](/leo-rover/advanced-guides/ros-development)
+guide.
+
+:::
+
+## What's next?
+
+With the additional computer connected to the rover's network, you can move
+computationally heavy tasks off the Raspberry Pi. To learn more about creating
+your own ROS 2 nodes and packages, check out our
+[ROS Development](/leo-rover/advanced-guides/ros-development) guide.
