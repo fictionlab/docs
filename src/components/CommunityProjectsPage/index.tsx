@@ -26,7 +26,11 @@ function BlogListPageMetadata(props: Props): ReactNode {
   const title = isBlogOnlyMode ? siteTitle : blogTitle;
   return (
     <>
-      <PageMetadata title={title} description={blogDescription} />
+      <PageMetadata
+        title={title}
+        description={blogDescription}
+        image="/img/community-projects/mare-lunar-simulator/cover.webp"
+      />
       <SearchMetadata tag="blog_posts_list" />
     </>
   );
