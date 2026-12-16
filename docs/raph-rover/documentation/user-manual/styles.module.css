@@ -54,8 +54,16 @@
   background: limegreen;
 }
 
+#batteryLevel {
+  background: linear-gradient(90deg, red, #ffea00, limegreen);
+}
+
 #red {
   background: red;
+}
+
+#recoveryMode {
+  animation: recoveryModeAnimation 3s ease-in-out infinite;
 }
 
 #chargeCycle {
@@ -146,6 +154,18 @@
   }
   50% {
     background: none;
+  }
+  100% {
+    background: red;
+  }
+}
+
+@keyframes recoveryModeAnimation {
+  0% {
+    background: red;
+  }
+  50% {
+    background: white;
   }
   100% {
     background: red;
