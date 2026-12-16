@@ -1,0 +1,288 @@
+---
+title: Using the OAK Camera and Neural Networks on Raph Rover
+sidebar_label: OAK Camera and Neural Network
+sidebar_position: 7
+description: >-
+  Learn how to inspect OAK camera streams on Raph Rover and enable neural
+  network inference with detection, classification, or segmentation models.
+image: /img/robots/raph/raph-rover.webp
+---
+
+import LinkButton from '@site/src/components/LinkButton';
+
+This guide covers the OAK-D Pro W camera wrapper used on Raph Rover and how to
+run a neural network on the camera. The `raph_oak` ROS 2 node is built on
+[DepthAI v3](https://docs.luxonis.com/software-v3/depthai). It publishes camera
+streams on demand and can optionally run a
+[Luxonis Model Zoo](https://models.luxonis.com/) model or a local NNArchive on
+the camera.
+
+## Prerequisites
+
+RaphOS `1.1.0` or later is required. See the
+[RaphOS update guide](../guides/software-update.mdx) if you need to update your
+rover.
+
+Connect to Raph Rover and its network:
+
+<LinkButton docId="guides/ssh" />
+<LinkButton docId="guides/connect-to-network" />
+
+The camera is started as part of the rover's normal ROS 2 bringup. To view
+images or inspect topics from another computer, install ROS 2 and connect it to
+the same ROS 2 network as the rover. See
+[Connecting your computer to Raph Rover ROS 2 network](./ros-development.mdx#connecting-your-computer-to-raph-rover-ros-2-network)
+for details.
+
+:::note
+
+The first time a Luxonis Model Zoo model is used, the rover needs internet
+access to download it. A local NNArchive can be used instead.
+
+:::
+
+## OAK pipeline overview
+
+The wrapper builds a fixed DepthAI pipeline for the rover's OAK-D Pro W. RGB,
+stereo, depth, point-cloud, IMU, and neural-network data follow separate paths.
+Image streams and neural-network inference are activated when a ROS 2 subscriber
+requests them, which avoids computing or transferring unused data.
+
+<ImageZoom
+  src="/img/robots/raph/advanced-guides/oak/pipeline.webp"
+  alt="raph_oak DepthAI pipeline, showing camera, stereo, neural-network, and host data paths"
+  width="1200"
+  height="771"
+/>
+
+Solid arrows in the diagram show processing on the camera; dashed purple arrows
+show data transferred over USB. The OAK camera runs the neural network itself,
+so the model's inference doesn't use the rover's onboard computer. The computer
+still runs the ROS wrapper and processes the results, including drawing the
+detection overlay. The NN path takes its own RGB camera output, resized and
+letterboxed for the selected model.
+
+## Inspecting camera streams
+
+The wrapper publishes camera streams under the `/oak` namespace. List the
+available topics on the rover or a computer connected to its ROS 2 network:
+
+```bash
+ros2 topic list | grep '^/oak/'
+```
+
+For the complete list of published topics, see the
+[Raph Rover ROS 2 API reference](../documentation/ros-api.mdx#published-topics).
+
+Image streams also have camera-info topics; most support a compressed image
+variant. For example, check whether the RGB image is being published:
+
+```bash
+ros2 topic hz /oak/rgb/image_raw
+```
+
+Use `rqt_image_view` to display an image topic. The wrapper only transfers a
+stream while a subscriber is listening, so opening the image viewer starts the
+corresponding camera work. Stereo sensors also stop when no stereo-derived
+stream is requested.
+
+To capture a full-resolution still image, call the wrapper's service:
+
+```bash
+ros2 service call /oak/capture_still std_srvs/srv/Trigger {}
+```
+
+The resulting image and camera info are published on
+`/oak/rgb_still/image_still` and `/oak/rgb_still/camera_info`.
+
+## Configuring camera and depth
+
+To save depth settings on the rover, edit `/etc/ros/parameter_overrides.yaml`
+and find the **Oak camera options** example. Uncomment the `oak`,
+`ros__parameters`, and `depth` lines, plus only the individual settings you want
+to override. The example below shows the uncommented form when setting a depth
+range, confidence threshold, and neural-network options. Adjust `min_distance`
+and `max_distance` to the useful range for your application; the sample values
+limit it to 0.2–5 meters. Leave any settings you do not want to change commented
+out in the file.
+
+The `confidence_threshold` controls which depth pixels are kept: pixels with a
+confidence value below the threshold are included, and lower confidence values
+indicate more reliable depth. Lower the threshold to filter out less certain
+pixels, at the cost of more gaps in the depth image. Raise it to retain more
+pixels, accepting less certain measurements.
+
+Depth settings can also be changed while the node is running. Changes made to
+the override file are persistent and take effect after restarting the ROS nodes:
+
+```bash
+ros-nodes-restart
+```
+
+Depth and point-cloud processing run on demand. To check the depth image,
+subscribe to `/oak/stereo/image_raw`; for a point cloud, subscribe to
+`/oak/points`.
+
+The point cloud can be visualized in RViz:
+
+<ImageZoom
+  src="/img/robots/raph/advanced-guides/oak/rviz-pointcloud.webp"
+  alt="Example OAK point cloud visualization in RViz"
+  width="1112"
+  height="685"
+/>
+
+See the [OAK parameters in the ROS API](../documentation/ros-api.mdx#oak) for
+parameter types, defaults, and detailed descriptions.
+
+## Enabling neural-network inference
+
+Neural-network pipeline settings are read-only after startup. Enable the network
+and choose its model in the parameter override file. Open
+`/etc/ros/parameter_overrides.yaml` using a text editor, for instance:
+
+```bash
+sudo nano /etc/ros/parameter_overrides.yaml
+```
+
+Find the **Oak camera options** example and uncomment the `oak`,
+`ros__parameters`, and `nn` lines, along with the individual settings you want
+to use. Set `enabled` to `true` and choose a supported model. If you have
+already uncommented the `oak` block for depth settings, uncomment the `nn`
+subsection in the same block rather than creating another `oak` block.
+
+For example, the uncommented block might look like this when enabling both
+depth-range overrides and a neural network:
+
+```yaml
+oak:
+  ros__parameters:
+    depth:
+      min_distance: 0.2
+      max_distance: 5.0
+      confidence_threshold: 110
+    nn:
+      enabled: true
+      model: 'luxonis/yolov6-nano:r2-coco-512x384'
+      fps: 5.0
+      confidence_threshold: 0.5
+      num_shaves: 3
+```
+
+This enables the default detection model at 5 frames per second. You can replace
+`model` with another supported Model Zoo slug or the path to a local NNArchive.
+Configure these values before starting the wrapper.
+
+The bringup launch file loads this override after the default parameters. For
+more on editing the rover launch configuration, see
+[Adding additional functionality to the rover](./ros-development.mdx#adding-additional-functionality-to-the-rover).
+Restart the ROS nodes:
+
+```bash
+ros-nodes-restart
+```
+
+The model type is detected from the NNArchive configuration. The wrapper
+supports detection models with YOLO or SSD heads, classification models, and
+segmentation models, including FastSAM. Detection models with instance masks are
+also supported. Models with unsupported parsers, multiple kinds of heads, or no
+heads are not supported.
+
+:::tip
+
+The model's input rate is controlled by `nn.fps`. If the pipeline cannot start
+because the model does not fit on the device, try a model with lower resource
+requirements or adjust `nn.num_shaves` to a value the pipeline can support.
+`nn.confidence_threshold` applies to detection models.
+
+:::
+
+## Viewing neural-network results
+
+After restarting, check which result topic is available for the chosen model:
+
+```bash
+ros2 topic list | grep '^/oak/nn/'
+```
+
+Subscribe to the topic matching the model type:
+
+```bash
+ros2 topic echo /oak/nn/detections
+```
+
+The wrapper publishes one of the following result types:
+
+- `/oak/nn/detections` for object-detection models
+  (`vision_msgs/Detection2DArray`)
+- `/oak/nn/classification` for classification models
+- `/oak/nn/segmentation` for segmentation masks
+
+The exact result topic depends on the loaded model. The output also includes
+`/oak/nn/passthrough`, the letterboxed RGB frame that was sent to the model, and
+`/oak/nn/overlay`, an image with the model's results drawn on that frame. For
+segmentation models, the class labels are published on
+`/oak/nn/segmentation/label_info` when the model provides class names.
+
+To display the overlay, use `rqt_image_view` on your computer by running:
+
+```bash
+ros2 run rqt_image_view rqt_image_view /oak/nn/overlay
+```
+
+You should see the overlay image with the model's results drawn on it:
+
+<ImageZoom
+  src="/img/robots/raph/advanced-guides/oak/rqt-nn-overlay.webp"
+  alt="RQT image view displaying the OAK neural-network detection overlay"
+  width="1173"
+  height="985"
+/>
+
+:::info
+
+Inference is demand-driven: subscribe to a result, passthrough, or overlay topic
+to open the NN input gate. If no subscriber requests NN data, the network does
+not process frames.
+
+:::
+
+## Troubleshooting
+
+- **No NN topics appear:** Confirm `nn.enabled` is `true` in the override, the
+  ROS nodes were restarted, and the model loaded successfully. Model topics are
+  created only when the NN pipeline is available.
+- **The model does not download:** Confirm the rover has internet access on its
+  first run, or configure a local NNArchive.
+- **The NN topics appear but do not publish:** Start a subscriber, such as
+  `ros2 topic echo` or `rqt_image_view`. The wrapper does not run inference when
+  the NN outputs are unused.
+- **The pipeline fails to start:** Check the ROS node logs for model-loading or
+  device-resource errors. To follow the logs live while reproducing the issue,
+  run:
+
+  ```bash
+  ros-nodes-logs -f
+  ```
+
+  To show only lines mentioning the OAK node, use `ros-nodes-logs | grep oak`.
+  Try a different supported model with lower resource requirements, or adjust
+  `nn.num_shaves` if the model does not fit alongside the rest of the pipeline.
+
+## What's next?
+
+Try a different model from the [Luxonis Model Zoo](https://models.luxonis.com/)
+and compare its output, or package a model of your own as an NNArchive. The
+wrapper supports detection models with YOLO or SSD heads, classification models,
+and segmentation models; check that a custom model uses a supported parser
+before trying to run it.
+
+You can also tune `nn.fps` to trade inference rate for device resources, or
+adjust `nn.confidence_threshold` to filter detection results. Once you are
+comfortable inspecting the published results, use them as input to a ROS 2 node
+for an application or robot behavior of your own.
+
+For ROS 2 topic and launch-file basics, see
+[ROS Development](./ros-development.mdx). The complete camera API is available
+in the
+[raph_oak package README](https://github.com/RaphRover/raph_robot/tree/main/raph_oak).
