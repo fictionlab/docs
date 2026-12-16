@@ -1,0 +1,238 @@
+---
+title: Gazebo Simulation for Raph Rover
+sidebar_label: Gazebo simulation
+sidebar_position: 11
+keywords:
+  - Raph Rover
+  - Gazebo
+  - ROS 2
+  - simulation
+description: >-
+  Build and run the Raph Rover Gazebo simulation, choose a world, and control
+  the simulated rover using ROS 2.
+image: /img/robots/raph/guides/gazebo-simulation/raph-rovers-gazebo.webp
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import RaphRover from '@site/src/products/raph-rover.mdx';
+
+# Gazebo Simulation for Raph Rover
+
+This guide explains how to launch and control a simulated Raph Rover in Gazebo
+and inspect its sensor data. The simulator provides camera images, depth data,
+laser scans, IMU readings, and odometry. The simulation implements a subset of
+the rover's capabilities, making it useful for learning about the Raph Rover and
+testing software outside of the physical rover.
+
+<ImageZoom
+  loading="eager"
+  src="/img/robots/raph/guides/gazebo-simulation/raph-rovers-gazebo.webp"
+  alt="Three Raph Rovers in a Gazebo simulation"
+  width="1854"
+  height="961"
+/>
+
+## Prerequisites
+
+This guide requires a computer with [ROS 2](https://docs.ros.org/) installed and
+a graphical desktop.
+
+Source your ROS 2 installation, replacing `<ros_distro>` with your distribution
+name:
+
+```bash
+source /opt/ros/<ros_distro>/setup.bash
+```
+
+## Install the simulation
+
+<Tabs>
+<TabItem value="apt" label="Install with apt">
+
+Install the simulator packages:
+
+```bash
+sudo apt install ros-${ROS_DISTRO}-raph-simulator
+```
+
+:::info
+
+If the packages are not available for your ROS 2 distribution, you need to build
+them from source.
+
+:::
+
+</TabItem>
+<TabItem value="source" label="Build from source">
+
+You will need [`rosdep`](https://docs.ros.org/en/independent/api/rosdep/html/)
+initialized on your computer.
+
+Create a workspace and clone the simulator alongside its dependencies:
+
+```bash
+mkdir -p ~/ros_ws/src
+cd ~/ros_ws/src
+git clone https://github.com/RaphRover/raph_simulator.git
+git clone https://github.com/RaphRover/raph_common.git
+```
+
+Install dependencies and build the workspace:
+
+```bash
+cd ~/ros_ws
+rosdep update
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install
+```
+
+</TabItem>
+</Tabs>
+
+## Launch the simulation
+
+Source your ROS 2 installation in every terminal used for the simulation. If you
+built the simulator from source, also source the workspace:
+
+```bash
+source ~/ros_ws/install/setup.bash
+```
+
+Start Gazebo and the rover:
+
+```bash
+ros2 launch raph_gz_bringup raph_gz.launch.py
+```
+
+This starts the `raph_empty` world with one rover in the global ROS namespace.
+Press **Play** in Gazebo to start the simulation. The rover spawns above the
+ground and settles when the simulation starts.
+
+### Choose a world and namespace
+
+The simulator also includes `marsyard2020.sdf`, `marsyard2021.sdf`, and
+`marsyard2022.sdf`. The `sim_world` argument takes a path to the world file. For
+example, to launch the 2021 world with a rover in the `raph_sim1` namespace:
+
+```bash
+ros2 launch raph_gz_bringup raph_gz.launch.py sim_world:=marsyard2021.sdf robot_ns:=raph_sim1
+```
+
+:::info
+
+The namespace prefixes the rover's ROS topics, such as
+`/raph_sim1/controller/odom` and `/raph_sim1/controller/cmd_ackermann`. Global
+topics such as `/tf` are not affected by the namespace.
+
+:::
+
+### Spawning additional rovers
+
+You can spawn additional rovers in a running Gazebo world.
+
+:::note
+
+Each rover in the world needs a unique namespace.
+
+:::
+
+In a separate terminal, source ROS 2 and, if you built the simulator from
+source, your workspace. Then spawn a second rover:
+
+```bash
+ros2 launch raph_gz_bringup spawn_robot.launch.py robot_ns:=raph_sim2
+```
+
+Keep this terminal running while you use the rover. Newly spawned rovers will
+output the same topics as the first rover, but under their respective
+namespaces. To add even more rovers, repeat the command in another terminal with
+a different `robot_ns`.
+
+## Simulation features
+
+The simulation provides a subset of the physical rover's capabilities. The
+available features include:
+
+- **Motion control:** Ackermann commands on `/controller/cmd_ackermann`,
+  turn-in-place commands on `/controller/cmd_turn_in_place`, and velocity
+  commands on `/controller/cmd_vel`. Use `/controller/set_steering_mode` to
+  switch between Ackermann and turn-in-place modes.
+- **Odometry and IMU:** `/controller/odom` and `/controller/imu/data`.
+- **Camera:** RGB and depth images on `/oak/rgb/image_raw` and
+  `/oak/stereo/image_raw`, with corresponding `/oak/rgb/camera_info` and
+  `/oak/stereo/camera_info` topics. Depth point clouds are available on
+  `/oak/points`.
+- **LiDAR:** raw and filtered scans on `/rplidar/scan` and
+  `/rplidar/scan_filtered`.
+- **Robot state:** joint states on `/joint_states`, the robot model on
+  `/robot_description`, and transforms on `/tf` and `/tf_static`.
+- **Simulation time:** `/clock`.
+
+The rover-specific topics correspond to their physical rover counterparts in the
+[ROS 2 API reference](../documentation/ros-api.mdx).
+
+Use `ros2 topic list` and `ros2 service list` to inspect the running simulation.
+
+## Control the rover
+
+### Publish ROS 2 commands
+
+To drive the rover, you can publish commands directly to its control topics. For
+example, to move the rover forward from the terminal, you can publish Ackermann
+drive commands:
+
+```bash
+ros2 topic pub --rate 20 /controller/cmd_ackermann ackermann_msgs/msg/AckermannDrive \
+  "{speed: 0.2, steering_angle: 0.0, steering_angle_velocity: 0.0, acceleration: 0.2, jerk: 0.2}"
+```
+
+The rover should start moving forward. Press **Ctrl+C** to stop publishing. The
+simulated controller will stop the rover after a timeout. If you launched the
+rover with a namespace, for example `robot_ns:=raph_sim1`, use
+`/raph_sim1/controller/cmd_ackermann` instead.
+
+### Use a gamepad
+
+The
+[`raph_teleop`](https://github.com/RaphRover/raph_common/tree/main/raph_teleop)
+package can control the simulated rover with a gamepad. Install the
+`raph-teleop` and `raph-interfaces` packages if they are not already available
+in your ROS 2 environment:
+
+```bash
+sudo apt install ros-${ROS_DISTRO}-raph-teleop ros-${ROS_DISTRO}-raph-interfaces
+```
+
+Connect a gamepad to your computer, open a new terminal, make sure that ROS is
+sourced, and launch the teleoperation nodes:
+
+```bash
+ros2 launch raph_teleop joy_teleop.launch.xml
+```
+
+To control a specific rover, set the `namespace` argument:
+
+```bash
+ros2 launch raph_teleop joy_teleop.launch.xml namespace:=raph_sim1
+```
+
+The default joystick device is `/dev/input/js0`. To use another device, pass its
+path with `joy_dev`, for example `joy_dev:=/dev/input/js1`.
+
+See the
+[gamepad button mappings](../documentation/user-manual/gamepad-teleoperation.mdx#gamepad-button-mappings)
+to find out how to operate the rover using a gamepad.
+
+### Autonomous navigation
+
+The simulated rover can also be commanded autonomously using the
+[`raph_nav` package](https://github.com/RaphRover/raph_nav) or your own
+autonomous navigation stack.
+
+## What's next?
+
+Did you like Raph Rover in simulation? If so, consider switching to the physical
+robot:
+
+<RaphRover />
