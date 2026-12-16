@@ -43,4 +43,5 @@ jobs:
             --base production \
             --head development \
             --title "Deploy $(date -u +%F)" \
+            --reviewer "Krzemien97,bjsowa" \
             --body "$body"
