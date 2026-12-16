@@ -1,0 +1,46 @@
+name: Create production deployment
+
+on:
+  schedule:
+    - cron: '0 9 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  create-pull-request:
+    name: Create production pull request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create pull request if needed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          existing_pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --base production --head development --json number --jq '.[0].number // empty')
+          if [ -n "$existing_pr" ]; then
+            echo "Pull request #$existing_pr already exists."
+            exit 0
+          fi
+
+          ahead_by=$(gh api "repos/$GITHUB_REPOSITORY/compare/production...development" --jq '.ahead_by')
+          if [ "$ahead_by" -eq 0 ]; then
+            echo "No new commits to release."
+            exit 0
+          fi
+
+          commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/compare/production...development?per_page=100" \
+            --jq '.commits[] | "- " + (.commit.message | split("\n")[0]) + " (" + .sha[0:7] + ")"')
+          body=$(printf '## Commits\n\n%s' "$commits")
+
+          gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --base production \
+            --head development \
+            --title "Deploy $(date -u +%F)" \
+            --body "$body"
