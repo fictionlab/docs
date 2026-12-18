@@ -9,18 +9,12 @@ keywords:
   - namespace
   - network configuration
 description: >-
-  Draft guide to connecting multiple Leo Rovers on a shared ROS 2 Jazzy network
-  with separate namespaces and TF frames.
+  Learn how to connect multiple Leo Rovers on a shared ROS 2 Jazzy network with
+  namespaces, TF frames and a Fast DDS Discovery Server.
 image: /img/robots/leo/leo-rover-1.9.webp
 ---
 
 # Multi-Rover ROS 2 Setup
-
-:::warning Draft
-
-This guide describes a proposed setup for LeoOS with ROS 2 Jazzy.
-
-:::
 
 In this tutorial, you will connect two Leo Rovers and a computer to the same
 network and give each rover its own ROS namespace and TF frame prefix. The
@@ -33,12 +27,21 @@ example use the same [ROS domain ID][domain-id], while namespaces distinguish
 rover-specific nodes and topics. TF frame IDs also need unique prefixes: a topic
 namespace does not change the frame IDs inside messages.
 
+By default, ROS 2 discovers participants using multicast, which Wi-Fi networks
+often drop or throttle, and whose traffic grows quickly with the number of
+robots. This guide therefore uses a [Fast DDS Discovery
+Server][discovery-server] that is included in LeoOS. Every participant connects
+to this one server instead of searching for peers by multicast, which improves
+the performance and stability of the multi-robot setup and reduces the discovery
+traffic.
+
 ## Prerequisites
 
 - Two Leo Rovers running a current LeoOS image with ROS 2 Jazzy and current
   firmware. Check that each rover works on its own before starting.
-- A computer with ROS 2 Jazzy installed and a network that permits communication
-  between its clients and DDS discovery traffic.
+- A computer with ROS 2 Jazzy installed, using the default `rmw_fastrtps_cpp`
+  middleware (required by the discovery server), and a network that permits
+  communication between its clients.
 - SSH access to each rover and familiarity with editing files on the rover.
 
 <LinkButton docId="guides/ssh" />
@@ -68,8 +71,12 @@ Choose one of the two network topologies:
   needed, but the whole network depends on the host rover: it must be powered on
   and all devices must stay within its Wi-Fi range.
 
-The domain ID, namespace and TF prefix settings are the same for both options.
-Only the network setup differs.
+The domain ID, namespace, TF prefix and discovery server settings are the same
+for both options. Only the network setup and the server address differ.
+
+In both topologies, `leo1` hosts the discovery server. All participants depend
+on it, so choose the rover that is always powered on. With a rover access point,
+this is naturally the host rover.
 
 ### External router
 
@@ -264,12 +271,12 @@ In the `br0` section, replace the static address with an empty list and leave
 the other settings unchanged:
 
 ```yaml
-    br0:
-      renderer: networkd
-      addresses: []
-      interfaces:
-      - eth0
-      link-local: []
+br0:
+  renderer: networkd
+  addresses: []
+  interfaces:
+    - eth0
+  link-local: []
 ```
 
 Validate the Netplan configuration:
@@ -362,15 +369,63 @@ On `leo1`, you can list the addresses assigned to the connected devices:
 cat /var/lib/misc/dnsmasq.leases
 ```
 
+## Set up the discovery server
+
+Perform this step once both rovers and the computer are connected to the shared
+network: the external router or the access point of the host rover. The server
+runs as the `discovery-server` service on `leo1`. Its ID and port are set by
+`DISCOVERY_SERVER_ID` and `DISCOVERY_SERVER_PORT` in `/etc/ros/setup.bash`
+(defaults: `0` and `11811`).
+
+On `leo1`, enable the service and check that it is running:
+
+```bash
+discovery-server-enable
+discovery-server-status
+```
+
+On each rover, including `leo1`, edit `/etc/ros/setup.bash`. In the
+`ROS Environment Variables` section, uncomment the `ROS_DISCOVERY_SERVER` line
+by removing the leading `# ` and replace the default `127.0.0.1` address with
+the address of `leo1` in the shared network: `192.168.1.101` in the external
+router example, or `10.0.0.1` for the rover access point. Keep the
+`ROS_DOMAIN_ID` line you set earlier and leave `ROS_SUPER_CLIENT` commented out
+on the rovers:
+
+```bash title="/etc/ros/setup.bash"
+export ROS_DOMAIN_ID=10
+# export ROS_LOCALHOST_ONLY=1
+export RCUTILS_COLORIZED_OUTPUT=1
+export ROS_DISCOVERY_SERVER="192.168.1.101:11811"
+# export ROS_SUPER_CLIENT=true
+```
+
+The `DISCOVERY_SERVER_ID` and `DISCOVERY_SERVER_PORT` lines above it can stay
+unchanged. If you change the port, use the same one in `ROS_DISCOVERY_SERVER`.
+Then restart the ROS services on each rover:
+
+```bash
+ros-restart
+```
+
+:::note
+
+Do not leave `ROS_DISCOVERY_SERVER` set on a machine when the server is not
+available: it will not find the other participants.
+
+:::
+
 ## Verify the shared ROS graph
 
-Once both rovers are configured, connect them and the computer to the shared
-network: the external router or the access point of the host rover. On the
-computer, source ROS 2 Jazzy and select the same domain:
+On the computer, source ROS 2 Jazzy and select the same domain. Set the same
+discovery server address as on the rovers, and add `ROS_SUPER_CLIENT` so that
+the command line tools can list all nodes and topics:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=10
+export ROS_DISCOVERY_SERVER="192.168.1.101:11811"
+export ROS_SUPER_CLIENT=true
 ros2 daemon stop
 ```
 
@@ -423,62 +478,6 @@ relative to each other. A shared map, localization, navigation and collision
 avoidance require additional configuration. Check frame IDs and transforms for
 all added sensors as well.
 
-## Use a discovery server (optional)
-
-If multicast discovery is unreliable on your network, or you want to reduce
-discovery traffic, you can use a [Fast DDS Discovery Server][discovery-server]
-instead. LeoOS includes a `discovery-server` service that runs on a rover. Every
-participant then connects to this server rather than searching for peers by
-multicast. This requires the default `rmw_fastrtps_cpp` middleware on all
-machines, and the network depends on the rover that hosts the server. Use the
-rover that is always powered on, for example the host of the access point
-(`leo1`).
-
-On the rover that hosts the server, enable the service. Its ID and port are set
-by `DISCOVERY_SERVER_ID` and `DISCOVERY_SERVER_PORT` in `/etc/ros/setup.bash`
-(defaults: `0` and `11811`):
-
-```bash
-discovery-server-enable
-discovery-server-status
-```
-
-On each rover, including the one hosting the server, edit `/etc/ros/setup.bash`.
-In the `ROS Environment Variables` section, uncomment the `ROS_DISCOVERY_SERVER`
-line by removing the leading `# ` and replace the default `127.0.0.1` address
-with the server's address in your network (for the rover access point topology,
-`10.0.0.1`). Keep the `ROS_DOMAIN_ID` line you set earlier and leave
-`ROS_SUPER_CLIENT` commented out on the rovers:
-
-```bash title="/etc/ros/setup.bash"
-export ROS_DOMAIN_ID=10
-#export ROS_LOCALHOST_ONLY=1
-export RCUTILS_COLORIZED_OUTPUT=1
-export ROS_DISCOVERY_SERVER="192.168.1.101:11811"
-# export ROS_SUPER_CLIENT=true
-```
-
-The `DISCOVERY_SERVER_ID` and `DISCOVERY_SERVER_PORT` lines above it can stay
-unchanged. If you change the port, use the same one in `ROS_DISCOVERY_SERVER`.
-Then run `ros-restart`.
-
-On the computer, set the same variable. Add `ROS_SUPER_CLIENT` so that the
-command line tools can list all nodes and topics, and restart the ROS 2 daemon:
-
-```bash
-export ROS_DISCOVERY_SERVER="192.168.1.101:11811"
-export ROS_SUPER_CLIENT=true
-ros2 daemon stop
-ros2 node list
-```
-
-The results should match those from the previous section. Do not mix this
-setting with `ROS_STATIC_PEERS`, and do not leave `ROS_DISCOVERY_SERVER` set on
-a machine when the server is not available: it will not find the other
-participants. To return to the default discovery, remove the line from
-`/etc/ros/setup.bash`, run `ros-restart`, and unset the variables in your
-terminal.
-
 ## Using the rovers
 
 Address each rover explicitly from the computer, for example by publishing
@@ -497,17 +496,16 @@ configure those applications.
 
 - **A rover is not visible:** Check IP connectivity, the domain ID in
   `/etc/ros/setup.bash` on the rover and in the computer terminal, and restart
-  the rover services after changes. Check that discovery is not restricted to
-  localhost and that the network allows multicast and DDS traffic. Multiple
-  network interfaces or a firewall can also affect discovery; see the [ROS 2
-  discovery guide][discovery].
-- **Only some nodes or topics are visible, or they differ between machines:**
-  Ping works, but default DDS discovery relies on multicast, which Wi-Fi routers
-  often drop or throttle. Use unicast discovery by setting `ROS_STATIC_PEERS` to
-  the semicolon-separated addresses of all rovers and the computer, for example
-  `export ROS_STATIC_PEERS="192.168.1.100;192.168.1.101;192.168.1.102"`. Set it
-  in the computer terminal and in `/etc/ros/setup.bash` on each rover, run
-  `ros-restart` on the rovers, and run `ros2 daemon stop` on every machine.
+  the rover services after changes. Check that `discovery-server-status` on
+  `leo1` reports the service as active, that `ROS_DISCOVERY_SERVER` on every
+  machine has the correct address and port of `leo1`, and that a firewall does
+  not block that port. Run `ros2 daemon stop` on the computer after changing the
+  variables. See the [Fast DDS Discovery Server guide][discovery-server] for
+  more details.
+- **Only some nodes or topics are visible on the computer:** Make sure
+  `ROS_SUPER_CLIENT=true` is set in the computer terminal, and that it is not
+  set on the rovers. Without it, the command line tools see only the part of the
+  graph that they have a direct interest in.
 - **The client rover does not join the host's access point:** Make sure the host
   is powered on before the client boots, and check the saved profile with
   `nmcli connection show leo1-ap` and the SSID and password on the host. Verify
@@ -533,9 +531,10 @@ configure those applications.
   automatically update those clients.
 
 To undo the configuration, restore the original settings in
-`/etc/ros/setup.bash` on each rover and run `ros-restart`. Disconnect the rovers
-from the shared ROS network first, because their original names may collide
-again.
+`/etc/ros/setup.bash` on each rover (including `ROS_DISCOVERY_SERVER`) and run
+`ros-restart`. On `leo1`, you can also stop the discovery server with
+`discovery-server-disable`. Disconnect the rovers from the shared ROS network
+first, because their original names may collide again.
 
 If you used the rover access point topology, also restore the access point of
 the client rover and remove the saved Wi-Fi profile. Connect to the client rover
@@ -555,8 +554,6 @@ the internal Wi-Fi interface.
   https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Domain-ID.html
 [discovery-server]:
   https://docs.ros.org/en/jazzy/Tutorials/Advanced/Discovery-Server/Discovery-Server.html
-[discovery]:
-  https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html
 [leoos-agent]:
   https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/usr/lib/ros/uros-agent
 [leoos-launch]:
