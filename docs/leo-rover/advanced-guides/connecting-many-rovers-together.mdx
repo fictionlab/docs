@@ -1,0 +1,570 @@
+---
+title: Multi-Rover ROS 2 Setup for Leo Rover
+sidebar_label: Multi-Rover ROS 2 Setup
+sidebar_position: 7
+description: >-
+  Learn how to connect multiple Leo Rovers on a shared ROS 2 network with
+  namespaces, TF frames and a Fast DDS Discovery Server.
+image: /img/robots/leo/leo-rover-1.9.webp
+---
+
+# Multi-Rover ROS 2 Setup
+
+In this tutorial, you will connect two Leo Rovers and a computer to the same
+network and give each rover its own ROS namespace and TF frame prefix. The
+network can be provided either by an external router or by the access point of
+one of the rovers. The example uses `leo1` and `leo2`; you can extend it to more
+rovers by assigning each one a different name.
+
+ROS 2 nodes discover each other without a ROS 1 master. All participants in this
+example use the same [ROS domain ID][domain-id], while namespaces distinguish
+rover-specific nodes and topics. TF frame IDs also need unique prefixes: a topic
+namespace does not change the frame IDs inside messages.
+
+By default, ROS 2 discovers participants using multicast, which Wi-Fi networks
+often drop or throttle, and whose traffic grows quickly with the number of
+robots. This guide therefore uses a [Fast DDS Discovery
+Server][discovery-server] that is included in LeoOS. Every participant connects
+to this one server instead of searching for peers by multicast, which improves
+the performance and stability of the multi-robot setup and reduces the discovery
+traffic.
+
+## Prerequisites
+
+- Two Leo Rovers running a current LeoOS image with ROS 2 Jazzy and current
+  firmware. Check that each rover works on its own before starting.
+- A computer with ROS 2 Jazzy installed, using the default `rmw_fastrtps_cpp`
+  middleware (required by the discovery server), and a network that permits
+  communication between its clients.
+- SSH access to each rover and familiarity with editing files on the rover.
+
+<LinkButton docId="guides/ssh" />
+<LinkButton docId="guides/connect-to-network" />
+<LinkButton docId="advanced-guides/install-ros-on-your-computer" />
+
+:::danger
+
+Do not connect rovers that have not been configured to a shared ROS domain while
+their nodes and firmware still use the same names. A velocity command could
+reach more than one rover. Configure and check each rover separately before
+bringing them onto the shared network. Keep the wheels clear of people and
+obstacles during testing.
+
+:::
+
+## Plan the network
+
+Choose one of the two network topologies:
+
+- **External router** - the computer and all rovers connect to a Wi-Fi network
+  provided by a router. This is the better choice if you have a router
+  available, want to use more than two rovers, or need the rovers to stay
+  connected independently of each other.
+- **Rover access point** - one rover (the _host_) provides its own access point,
+  and the other rover and the computer connect to it. No additional hardware is
+  needed, but the whole network depends on the host rover: it must be powered on
+  and all devices must stay within its Wi-Fi range.
+
+The domain ID, namespace, TF prefix and discovery server settings are the same
+for both options. Only the network setup and the server address differ.
+
+In both topologies, `leo1` hosts the discovery server. All participants depend
+on it, so choose the rover that is always powered on. With a rover access point,
+this is naturally the host rover.
+
+### External router
+
+Connect the computer and both rovers to the same external Wi-Fi network. In this
+example, the router assigns the following addresses:
+
+| Device   | Shared network address | ROS domain ID | Robot namespace | TF prefix |
+| -------- | ---------------------- | ------------- | --------------- | --------- |
+| Rover 1  | `192.168.1.101`        | `10`          | `leo1`          | `leo1/`   |
+| Rover 2  | `192.168.1.102`        | `10`          | `leo2`          | `leo2/`   |
+| Computer | `192.168.1.100`        | `10`          | none            | none      |
+
+These addresses are examples; use the actual addresses assigned by your router.
+DHCP reservations can help keep them stable. Choose a domain ID that does not
+conflict with other ROS systems on the network; IDs from `0` to `101` are
+recommended for general compatibility. A domain ID and a namespace are not
+security boundaries: use a trusted network and consider [ROS 2
+security][ros-security] if needed.
+
+:::note
+
+Each rover's access point and Ethernet bridge normally use `10.0.0.1/24`. Do not
+connect those default bridges together: their addresses and DHCP services would
+conflict. Use a separate external network whose subnet does not overlap
+`10.0.0.0/24`, or configure the rover networks appropriately first. Client
+isolation on the external access point must be disabled. Because every rover
+still announces its own `10.0.0.1` address to ROS, some ROS traffic is sent to
+that address and discarded. This is harmless, but you can disable the access
+points of the rovers to avoid it.
+
+:::
+
+### Rover access point
+
+In this topology, `leo1` is the host. Its access point and DHCP server work as
+configured by default, so the computer and `leo2` connect to the `10.0.0.0/24`
+network that it provides. `leo2` uses its internal Wi-Fi interface as a client,
+so its own access point has to be disabled: it would otherwise provide the same
+`10.0.0.0/24` network and conflict with the host.
+
+| Device                 | Network address                  | ROS domain ID | Robot namespace | TF prefix |
+| ---------------------- | -------------------------------- | ------------- | --------------- | --------- |
+| Rover 1 (host)         | `10.0.0.1`                       | `10`          | `leo1`          | `leo1/`   |
+| Rover 2 (Wi-Fi client) | assigned by Rover 1 (`10.0.0.x`) | `10`          | `leo2`          | `leo2/`   |
+| Computer               | assigned by Rover 1 (`10.0.0.x`) | `10`          | none            | none      |
+
+Rover 1 assigns addresses from `10.0.0.10` to `10.0.0.200`. Check the actual
+addresses as described in the next sections. Because the access point does not
+provide an internet connection, the rovers and the computer will only have
+access to each other.
+
+:::warning
+
+Do not connect a rover to another rover's access point while its own access
+point is still enabled. Both rovers would use `10.0.0.1` on the same
+`10.0.0.0/24` subnet, so addresses and DHCP services would conflict. Follow the
+steps below to disable the access point of the client rover first.
+
+:::
+
+## Configure each rover
+
+Perform these steps on each rover separately, while other rovers that have not
+been configured are off or disconnected from the shared network. For example,
+connect to its own access point and use SSH. Use `leo1` for the first rover and
+`leo2` for the second.
+
+### Set the namespace and domain
+
+The current [LeoOS startup configuration][leoos-setup] uses `ROBOT_NAMESPACE`
+for the ROS launch and the micro-ROS agent. Its [robot launch
+file][leoos-launch] also derives the TF prefix from that namespace and passes it
+to the robot description and bringup. Check that your installed files have the
+same behavior; custom launch files, agent arguments, or older images may need
+additional changes.
+
+On the rover, back up and edit the startup configuration:
+
+```bash
+sudo cp /etc/ros/setup.bash /etc/ros/setup.bash.before-multi-rover
+sudo nano /etc/ros/setup.bash
+```
+
+For rover 1, set the existing `ROBOT_NAMESPACE` line and uncomment or add the
+`ROS_DOMAIN_ID` line:
+
+```bash title="/etc/ros/setup.bash"
+export ROBOT_NAMESPACE="leo1"
+export ROS_DOMAIN_ID=10
+```
+
+Use `leo2` instead of `leo1` on rover 2, keeping the domain ID the same. Use one
+assignment for each variable and leave the other existing settings intact. Use a
+simple name without a leading or trailing slash.
+
+The standard launch configuration uses `leo1/` as the frame prefix on rover 1,
+including for its URDF links, odometry and onboard camera frames. It does not
+automatically configure custom sensors or other launch files. Avoid adding a
+second prefix to the URDF or Robot State Publisher.
+
+:::warning
+
+The firmware runs through a separate micro-ROS agent, not as a node started by
+the robot launch file. Setting a launch namespace alone is not enough. The
+current LeoOS [agent startup script][leoos-agent] passes the robot namespace to
+the agent unless `UROS_AGENT_EXTRA_ARGS` overrides its default. Check your
+installed script and agent configuration, then verify the firmware subscription
+as described below. Do not assume that a generic micro-ROS agent or a customized
+installation supports this configuration.
+
+:::
+
+Restart both ROS startup services so that they read the updated file:
+
+```bash
+ros-restart
+```
+
+Check their status and logs if either service fails:
+
+```bash
+ros-status
+ros-logs
+```
+
+Open a new SSH session, or reload the settings in the existing terminal:
+
+```bash
+source /etc/ros/setup.bash
+ros2 daemon stop
+```
+
+Check the namespace and the firmware locally, substituting `leo2` on the second
+rover:
+
+```bash
+ros2 node list
+ros2 topic info --verbose /leo1/cmd_vel
+ros2 topic echo --once /leo1/merged_odom
+```
+
+Expect a `/leo1/firmware` node and a subscriber belonging to it on
+`/leo1/cmd_vel`. The odometry message should have `leo1/odom` and
+`leo1/base_footprint` as its frame IDs. If the firmware is still in the root
+namespace, the subscriber is missing, or odometry does not arrive, stop and
+resolve the agent or launch configuration before proceeding.
+
+### Connect to the network
+
+#### External router
+
+Follow the Wi-Fi connection guide above on each rover. Find its address on the
+external network:
+
+```bash
+ip -4 addr show dev wlan_int
+```
+
+Record the `inet` address on the interface connected to the router. If your
+network configuration differs, find the appropriate interface with `ip -4 addr`.
+Do not use the rover's default access-point address as its address on the
+external network.
+
+#### Rover access point
+
+Optionally, change the SSID and password of the host rover (`leo1`) so that they
+are unique and not the defaults. Make sure it works as an access point before
+configuring the client rover.
+
+<LinkButton docId="guides/network-configuration" />
+
+Then configure the client rover (`leo2`). Connect to it through its own access
+point and use SSH. First, save the Wi-Fi profile of the host's access point
+without activating it, replacing the SSID and password with the host's values:
+
+```bash
+sudo nmcli connection add type wifi ifname wlan_int con-name leo1-ap \
+  ssid "LeoRover-XXXX" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "password" \
+  connection.autoconnect yes
+```
+
+The default Ethernet bridge also assigns `br0` the address `10.0.0.1/24`.
+Disabling the access point does not remove this address, so it would conflict
+with `leo1` and can prevent access to `leo2` over Wi-Fi. Set the address list
+for `br0` to empty in the persistent Netplan configuration on `leo2` before
+rebooting:
+
+```bash
+sudo cp /etc/netplan/10-eth-bridge.yaml \
+  /etc/netplan/10-eth-bridge.yaml.before-multi-rover
+sudo nano /etc/netplan/10-eth-bridge.yaml
+```
+
+In the `br0` section, replace the static address with an empty list and leave
+the other settings unchanged:
+
+```yaml
+bridges:
+  br0:
+    renderer: networkd
+    interfaces: [eth0]
+    addresses: []
+    link-local: []
+```
+
+Validate the Netplan configuration:
+
+```bash
+sudo netplan generate
+```
+
+The `ros-nodes` and `uros-agent` user services normally run
+`systemd-networkd-wait-online` before starting. In this topology, `wlan_int` is
+managed by NetworkManager, while the unnumbered `br0` is managed by
+systemd-networkd. The wait can time out on `br0` and prevent the ROS services
+from starting. On `leo2`, replace that pre-start check with a wait for
+NetworkManager.
+
+Run these commands as `pi`, without `sudo`, and add the following override:
+
+```bash
+systemctl --user edit ros-nodes.service
+```
+
+```ini
+[Service]
+ExecStartPre=
+ExecStartPre=/usr/bin/nm-online --quiet --timeout=60
+```
+
+Repeat the edit with `uros-agent.service` and the same override, then reload the
+user service definitions:
+
+```bash
+systemctl --user edit uros-agent.service
+systemctl --user daemon-reload
+```
+
+Then disable the access point of this rover and reboot it so the persistent
+network changes and service overrides take effect. Confirm the warning shown by
+`leo-config`:
+
+```bash
+sudo leo-config ap disable
+sudo reboot
+```
+
+After the reboot, `leo2` no longer provides its own access point. Make sure
+`leo1` is powered on, then connect your computer to its access point. `leo2`
+connects to it automatically. You can now access `leo2` through the `leo1`
+network. Always power on `leo1` first: if `leo2` cannot join its network within
+60 seconds of booting, its ROS nodes do not start until you run `ros-restart`.
+
+On `leo2`, check that it received an address from the host and that its bridge
+does not use the same subnet:
+
+```bash
+ip -4 addr show dev wlan_int
+ip -4 addr show dev br0
+```
+
+The `wlan_int` interface should have a `10.0.0.x` address other than `10.0.0.1`,
+and `br0` should not have any address in `10.0.0.0/24`. If it does, check that
+nothing is plugged into the Ethernet port of this rover and that its access
+point is disabled. Do not connect the Ethernet port of the client rover to the
+host's network. Since `br0` has no IP address in this configuration, access
+`leo2` through `leo1`'s access point, not through its Ethernet port.
+
+If an already-configured `leo2` still has `10.0.0.1/24` on `br0` and cannot be
+reached over Wi-Fi, use a local console to remove the address temporarily:
+
+```bash
+sudo ip addr del 10.0.0.1/24 dev br0
+```
+
+Then set `addresses: []` in the `br0` section of
+**/etc/netplan/10-eth-bridge.yaml** as described above. The `ip addr del`
+command alone is not persistent and the address will return when Netplan
+reapplies the configuration. Confirm that `br0` no longer has an address in
+`10.0.0.0/24`, then test the connection to the host from `leo2`:
+
+```bash
+ping -I wlan_int -c 3 10.0.0.1
+```
+
+After rebooting, check that the ROS services started:
+
+```bash
+systemctl --user status ros-nodes.service uros-agent.service
+```
+
+On `leo1`, you can list the addresses assigned to the connected devices:
+
+```bash
+cat /var/lib/misc/dnsmasq.leases
+```
+
+## Set up the discovery server
+
+Perform this step once both rovers and the computer are connected to the shared
+network: the external router or the access point of the host rover. The server
+runs as the `discovery-server` service on `leo1`. Its ID and port are set by
+`DISCOVERY_SERVER_ID` and `DISCOVERY_SERVER_PORT` in **/etc/ros/setup.bash**
+(defaults: `0` and `11811`).
+
+On `leo1`, enable the service and check that it is running:
+
+```bash
+discovery-server-enable
+discovery-server-status
+```
+
+On each rover, including `leo1`, edit **/etc/ros/setup.bash**. In the
+`ROS Environment Variables` section, uncomment the `ROS_DISCOVERY_SERVER` line
+by removing the leading `# ` and replace the default `127.0.0.1` address with
+the address of `leo1` in the shared network: `192.168.1.101` in the external
+router example, or `10.0.0.1` for the rover access point. Keep the
+`ROS_DOMAIN_ID` line you set earlier and leave `ROS_SUPER_CLIENT` commented out
+on the rovers:
+
+```bash title="/etc/ros/setup.bash"
+export ROS_DOMAIN_ID=10
+# export ROS_LOCALHOST_ONLY=1
+export RCUTILS_COLORIZED_OUTPUT=1
+export ROS_DISCOVERY_SERVER="192.168.1.101:11811"
+# export ROS_SUPER_CLIENT=true
+```
+
+The `DISCOVERY_SERVER_ID` and `DISCOVERY_SERVER_PORT` lines above it can stay
+unchanged. If you change the port, use the same one in `ROS_DISCOVERY_SERVER`.
+Then restart the ROS services on each rover and reload the settings in any open
+terminal:
+
+```bash
+ros-restart
+source /etc/ros/setup.bash
+ros2 daemon stop
+```
+
+:::note
+
+Do not leave `ROS_DISCOVERY_SERVER` set on a machine when the server is not
+available: it will not find the other participants.
+
+:::
+
+## Verify the shared ROS graph
+
+On the computer, source ROS 2 Jazzy and select the same domain. Set the same
+discovery server address as on the rovers, and add `ROS_SUPER_CLIENT` so that
+the command line tools can list all nodes and topics:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=10
+export ROS_DISCOVERY_SERVER="192.168.1.101:11811"
+export ROS_SUPER_CLIENT=true
+ros2 daemon stop
+```
+
+Run these commands on the computer, replacing the example IP addresses with the
+actual rover addresses (for the rover access point topology, `leo1` is
+`10.0.0.1` and the address of `leo2` is in the leases file shown earlier):
+
+```bash
+ping -c 3 192.168.1.101
+ping -c 3 192.168.1.102
+ros2 node list
+ros2 topic list
+```
+
+You should see nodes and topics under both `/leo1` and `/leo2`, including
+`/leo1/firmware`, `/leo2/firmware`, `/leo1/cmd_vel`, `/leo2/cmd_vel`,
+`/leo1/merged_odom` and `/leo2/merged_odom`. Some ROS topics, such as `/tf`,
+`/tf_static` and `/rosout`, are shared rather than rover-specific.
+
+Check the command subscribers and odometry for both rovers:
+
+```bash
+ros2 topic info --verbose /leo1/cmd_vel
+ros2 topic info --verbose /leo2/cmd_vel
+ros2 topic echo --once /leo1/merged_odom
+ros2 topic echo --once /leo2/merged_odom
+```
+
+Each command topic should have the matching firmware node as a subscriber, and
+each odometry message should contain only that rover's prefixed frame IDs. Also
+inspect any custom nodes, sensors and absolute topic names: a namespace does not
+automatically rewrite absolute names.
+
+Check the transforms on the computer:
+
+```bash
+ros2 run tf2_ros tf2_echo leo1/odom leo1/base_link
+```
+
+After confirming that a transform is printed, press **Ctrl+C** and repeat for
+the second rover:
+
+```bash
+ros2 run tf2_ros tf2_echo leo2/odom leo2/base_link
+```
+
+Both trees should be available with distinct frame IDs. They remain separate:
+this setup does not establish a common map or tell the rovers where they are
+relative to each other. A shared map, localization, navigation and collision
+avoidance require additional configuration. Check frame IDs and transforms for
+all added sensors as well.
+
+## Using the rovers
+
+Address each rover explicitly from the computer, for example by publishing
+velocity commands to `/leo1/cmd_vel` or `/leo2/cmd_vel`. Before any movement,
+check the subscriber list and test one rover at a time in a clear, controlled
+area. Make sure no other controller or Web UI is publishing commands
+simultaneously. The [ROS development guide](./ros-development.mdx) explains the
+velocity command type and timeout.
+
+The default Web UI, sensor integrations and navigation examples may expect
+root-level topic or frame names. Verify and adapt their configuration to the
+chosen namespace and frame prefix before relying on them; this guide does not
+configure those applications.
+
+## Troubleshooting
+
+- **A rover is not visible:** Check IP connectivity, the domain ID in
+  **/etc/ros/setup.bash** on the rover and in the computer terminal, and restart
+  the rover services after changes. Check that `discovery-server-status` on
+  `leo1` reports the service as active, that `ROS_DISCOVERY_SERVER` on every
+  machine has the correct address and port of `leo1`, and that a firewall does
+  not block that port. Run `ros2 daemon stop` on the computer after changing the
+  variables. See the [Fast DDS Discovery Server guide][discovery-server] for
+  more details.
+- **Only some nodes or topics are visible on the computer:** Make sure
+  `ROS_SUPER_CLIENT=true` is set in the computer terminal, and that it is not
+  set in **/etc/ros/setup.bash** on the rovers. Without it, the command line
+  tools see only the part of the graph that they have a direct interest in. To
+  use them in an SSH session on a rover, run `export ROS_SUPER_CLIENT=true` and
+  `ros2 daemon stop` in that terminal.
+- **The client rover does not join the host's access point:** Make sure the host
+  is powered on before the client boots, and check the saved profile with
+  `nmcli connection show leo1-ap` and the SSID and password on the host. Verify
+  that `wlan_int` of the client rover is not used for another connection, and
+  that the host's access point is within range. You can also try
+  `sudo nmcli connection up leo1-ap`.
+- **A ROS service fails with `start-pre operation timed out`:** In the rover
+  access point topology, check that the client rover's `ros-nodes` and
+  `uros-agent` user services use the `nm-online` pre-start override described
+  above. Reload the user service definitions and run `ros-restart`.
+- **Nodes appear but messages do not arrive:** Check topic types, endpoint
+  counts and QoS with `ros2 topic info --verbose`. A successful ping or node
+  discovery alone does not prove that data can flow.
+- **Firmware or `/cmd_vel` remains at the root:** Check the agent startup
+  script, its arguments and `ros-logs`. Restore a working configuration before
+  connecting that rover to the shared domain.
+- **Transforms are missing or mixed:** Check the `frame_id` and `child_frame_id`
+  fields of odometry and sensor messages, custom URDF links, TF publishers and
+  clocks. Ensure the rovers and computer have synchronized system time. A custom
+  sensor or node may need its own frame configuration.
+- **The Web UI or an integration stops working:** Check whether it uses absolute
+  root-level names or unprefixed frames. Namespacing the base system does not
+  automatically update those clients.
+
+To undo the configuration, restore **/etc/ros/setup.bash** on each rover from
+the `setup.bash.before-multi-rover` backup and run `ros-restart`. On `leo1`, you
+can also stop the discovery server with `discovery-server-disable`. Disconnect
+the rovers from the shared ROS network first, because their original names may
+collide again.
+
+If you used the rover access point topology, also restore the access point,
+Ethernet bridge and ROS services of the client rover, and remove the saved Wi-Fi
+profile. Connect to the client rover through the host's access point and run the
+commands below. Deleting the profile ends the SSH session, so run the last line
+as a single command:
+
+```bash
+systemctl --user revert ros-nodes.service uros-agent.service
+sudo leo-config eth bridge
+sudo leo-config ap wlan_ext
+sudo nmcli connection delete leo1-ap; sudo reboot
+```
+
+Use `wlan_int` instead of `wlan_ext` if the rover's access point is hosted by
+the internal Wi-Fi interface.
+
+[domain-id]:
+  https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Domain-ID.html
+[discovery-server]:
+  https://docs.ros.org/en/jazzy/Tutorials/Advanced/Discovery-Server/Discovery-Server.html
+[leoos-agent]:
+  https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/usr/lib/ros/uros-agent
+[leoos-launch]:
+  https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/etc/ros/robot.launch.xml
+[leoos-setup]:
+  https://github.com/LeoRover/LeoOS/blob/main/OS-image/files-lite/etc/ros/setup.bash
+[ros-security]:
+  https://docs.ros.org/en/jazzy/Tutorials/Advanced/Security/Introducing-ros2-security.html
